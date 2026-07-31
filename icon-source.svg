@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Cairn – App-Icon.
+  Steinmännchen aus dem Temaki-Set (Bryan Housel, CC0), gesetzt auf das
+  macOS-Raster: 1024er Leinwand, 824er Squircle mittig, transparenter Rand.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="slate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0"    stop-color="#4C6180"/>
+      <stop offset="0.52" stop-color="#33445C"/>
+      <stop offset="1"    stop-color="#232F42"/>
+    </linearGradient>
+
+    <linearGradient id="stone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FBF3E4"/>
+      <stop offset="1" stop-color="#E4C79B"/>
+    </linearGradient>
+
+    <!-- Streiflicht von oben, wie es Systemicons tragen -->
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0"    stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="0.42" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="1"    stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+
+    <clipPath id="squircle">
+      <rect x="100" y="100" width="824" height="824" rx="185" ry="185"/>
+    </clipPath>
+
+    <filter id="lift" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#101722" flood-opacity="0.34"/>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#squircle)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#slate)"/>
+    <rect x="100" y="100" width="824" height="824" fill="url(#sheen)"/>
+
+    <!-- Horizont: der Steinhaufen steht auf etwas -->
+    <ellipse cx="512" cy="906" rx="470" ry="146" fill="#1A2331" opacity="0.42"/>
+  </g>
+
+  <!-- feine Innenkante, damit die Fläche auf hellem Grund nicht ausfranst -->
+  <rect x="100.75" y="100.75" width="822.5" height="822.5" rx="184.5" ry="184.5"
+        fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1.5"/>
+
+  <!-- Steinmännchen, mittig, leicht nach unten gesetzt -->
+  <g filter="url(#lift)" transform="translate(227 248) scale(38)">
+    <path fill="url(#stone)" d="M6.28 14C5.56 14 1 13.89 1 12.91C1 11.46 2.16 11.07 3.2 10.81C4.36 10.51 13.18 9.77 13.76 10.07C14.46 10.43 13.52 12.49 12.44 12.77C11.28 13.07 10.21 14 8.48 14C7.05 14 9.69 14 6.28 14ZM6.92 4.5C6.67 4.5 5 4.43 5 3.88C5 3.07 5.75 2.51 5.96 2.35C6.36 2.03 6.32 1.62 6.54 1.27C6.84 0.79 7.61 0.5 7.88 0.5C8.1 0.5 8.75 0.9 9.23 1.42C9.45 1.66 10 2.77 10 3.12C10 4.22 9.36 4.5 8.85 4.5C8.33 4.5 8.15 4.5 6.92 4.5ZM3.68 8.22C3 7.73 3.67 6.86 4.57 6.21C5.38 5.63 5.92 5.96 6.79 5.7C8.33 5.24 9.02 5.72 9.02 5.72L10.9 6.82C12.03 7.63 10.99 7.67 10.38 8.56C9.79 9.42 8.18 9.11 7.42 9.33C6.78 9.53 5.75 9.71 4.62 8.9L3.68 8.22Z"/>
+  </g>
+</svg>
