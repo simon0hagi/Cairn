@@ -1,21 +1,5 @@
-# macOS
-.DS_Store
-
-# Xcode
-build/
-DerivedData/
-*.xcuserstate
-*.xcscmblueprint
-*.xccheckout
-xcuserdata/
-*.moved-aside
-*.hmap
-*.dSYM
-*.dSYM.zip
-
-# Swift Package Manager
-.build/
-.swiftpm/
-
-# Zustand, den Cairn in Modulordnern anlegt
-.cairn/
+node_modules/
+out/
+dist/
+*.tsbuildinfo
+*.log

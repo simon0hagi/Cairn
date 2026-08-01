@@ -1,0 +1,554 @@
+/*
+  theme.css
+  Cairn
+
+  Das Designsystem: Maße, Farben, Flächen. Ausschließlich semantische Namen —
+  Hell- und Dunkelmodus sollen ohne Sonderfall funktionieren.
+
+  Grundgedanke: Der Inhalt ist Papier, die Bedienung ist Glas. Dokumente
+  liegen auf ruhigen, leicht erhöhten Karten; alles Schwebende — Lesemodus,
+  Fehlerbanner, Ladeanzeige — bekommt `.floating-bar`.
+*/
+
+:root {
+  /* Maße */
+  --hair: 2px;
+  --tight: 4px;
+  --small: 8px;
+  --medium: 12px;
+  --large: 16px;
+  --page: 20px;
+  --wide: 28px;
+
+  --chip-corner: 6px;
+  --row-corner: 10px;
+  --card-corner: 14px;
+  --panel-corner: 18px;
+
+  --role-icon: 22px;
+  --row-icon: 26px;
+
+  --card-min-width: 240px;
+  --card-max-width: 340px;
+
+  --sidebar-min: 224px;
+  --sidebar-ideal: 252px;
+  --sidebar-max: 320px;
+
+  --list-min: 300px;
+  --list-ideal: 372px;
+  --list-max: 520px;
+
+  --text-width: 720px;
+
+  /* Schrift */
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', 'Consolas', ui-monospace, monospace;
+
+  --size-caption2: 10px;
+  --size-caption: 11px;
+  --size-subheadline: 12px;
+  --size-callout: 13px;
+  --size-body: 13.5px;
+  --size-headline: 14px;
+  --size-title3: 16px;
+  --size-title2: 19px;
+  --size-large-title: 27px;
+
+  /* Akzent — vom System gemeldet, siehe main/index.ts */
+  --accent: #0a84ff;
+
+  color-scheme: light dark;
+}
+
+/* Hellmodus */
+:root {
+  --column-canvas: #f2f2f7;
+  --control-background: #ffffff;
+  --text-background: #ffffff;
+  --page-canvas: #e5e5e5;
+  --bar: rgba(246, 246, 248, 0.86);
+  --glass: rgba(252, 252, 254, 0.72);
+  --glass-border: rgba(0, 0, 0, 0.1);
+
+  --label: #000000;
+  --label-secondary: rgba(60, 60, 67, 0.68);
+  --label-tertiary: rgba(60, 60, 67, 0.44);
+  --label-quaternary: rgba(60, 60, 67, 0.26);
+  --separator: rgba(60, 60, 67, 0.22);
+  --fill-quaternary: rgba(116, 116, 128, 0.12);
+
+  --shadow-soft: rgba(0, 0, 0, 0.1);
+  --shadow-strong: rgba(0, 0, 0, 0.16);
+  --paper-opacity: 1;
+
+  --tint-blue: #007aff;
+  --tint-green: #34c759;
+  --tint-indigo: #5856d6;
+  --tint-orange: #ff9500;
+  --tint-pink: #ff2d55;
+  --tint-purple: #af52de;
+  --tint-red: #ff3b30;
+  --tint-teal: #30b0c7;
+  --tint-yellow: #d19d00;
+  --tint-mint: #00c7be;
+  --tint-brown: #a2845e;
+  --tint-gray: #8e8e93;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --column-canvas: #1c1c1e;
+    --control-background: #2c2c2e;
+    --text-background: #1e1e20;
+    --page-canvas: #1c1c1c;
+    --bar: rgba(38, 38, 40, 0.86);
+    --glass: rgba(48, 48, 52, 0.7);
+    --glass-border: rgba(255, 255, 255, 0.12);
+
+    --label: #ffffff;
+    --label-secondary: rgba(235, 235, 245, 0.62);
+    --label-tertiary: rgba(235, 235, 245, 0.4);
+    --label-quaternary: rgba(235, 235, 245, 0.24);
+    --separator: rgba(235, 235, 245, 0.2);
+    --fill-quaternary: rgba(118, 118, 128, 0.24);
+
+    --shadow-soft: rgba(0, 0, 0, 0.4);
+    --shadow-strong: rgba(0, 0, 0, 0.55);
+    --paper-opacity: 0.86;
+
+    --tint-blue: #0a84ff;
+    --tint-green: #30d158;
+    --tint-indigo: #5e5ce6;
+    --tint-orange: #ff9f0a;
+    --tint-pink: #ff375f;
+    --tint-purple: #bf5af2;
+    --tint-red: #ff453a;
+    --tint-teal: #40c8e0;
+    --tint-yellow: #ffd60a;
+    --tint-mint: #66d4cf;
+    --tint-brown: #ac8e68;
+    --tint-gray: #98989d;
+  }
+}
+
+/* Rollen und Facetten tragen ihren Ton. Farbe ist nie der einzige Träger
+   einer Information — neben dem Ton steht immer der Name. */
+.tint-studyday { --tint: var(--tint-orange); }
+.tint-mockexam { --tint: var(--tint-pink); }
+.tint-exercise { --tint: var(--tint-blue); }
+.tint-lecture { --tint: var(--tint-indigo); }
+.tint-notebook { --tint: var(--tint-green); }
+.tint-reference { --tint: var(--tint-teal); }
+.tint-flashcards { --tint: var(--tint-mint); }
+.tint-journal { --tint: var(--tint-yellow); }
+.tint-doctrine { --tint: var(--tint-brown); }
+.tint-toolchain { --tint: var(--tint-gray); }
+.tint-other { --tint: var(--tint-gray); }
+
+.tint-primary { --tint: var(--accent); }
+.tint-solution { --tint: var(--tint-green); }
+.tint-correction { --tint: var(--tint-red); }
+.tint-explanation { --tint: var(--tint-purple); }
+.tint-annotated { --tint: var(--tint-orange); }
+.tint-source { --tint: var(--tint-gray); }
+
+.tint-accent { --tint: var(--accent); }
+.tint-secondary { --tint: var(--label-secondary); }
+
+/* Grundgerüst */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: var(--size-body);
+  color: var(--label);
+  background: var(--column-canvas);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+input {
+  font: inherit;
+  color: inherit;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+/* Schmale, zurückhaltende Rollbalken — die Chromium-Vorgabe ist zu laut. */
+::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--label-quaternary);
+  border: 3px solid transparent;
+  border-radius: 8px;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--label-tertiary);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Flächen */
+
+.card-surface {
+  background: var(--control-background);
+  border: 0.5px solid var(--separator);
+  border-radius: var(--card-corner);
+  box-shadow: 0 1px 3px var(--shadow-soft);
+}
+
+.card-surface.is-highlighted {
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 3px 8px var(--shadow-soft);
+}
+
+.row-surface {
+  background: var(--control-background);
+  border: 0.5px solid color-mix(in srgb, var(--separator) 70%, transparent);
+  border-radius: var(--row-corner);
+}
+
+.row-surface.is-selected {
+  background: color-mix(in srgb, var(--accent) 14%, var(--control-background));
+  border: 1.2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* Bedienung ist Glas. */
+.floating-bar {
+  padding: var(--small) var(--medium);
+  border-radius: var(--panel-corner);
+  background: var(--glass);
+  border: 0.5px solid var(--glass-border);
+  box-shadow: 0 6px 24px var(--shadow-strong);
+  backdrop-filter: blur(28px) saturate(1.6);
+}
+
+.bar-surface {
+  background: var(--bar);
+  backdrop-filter: blur(20px) saturate(1.4);
+}
+
+.column-background {
+  background: var(--column-canvas);
+}
+
+.divider {
+  height: 0.5px;
+  background: var(--separator);
+  flex: none;
+}
+
+/* Schriftrollen */
+
+.text-secondary {
+  color: var(--label-secondary);
+}
+
+.text-tertiary {
+  color: var(--label-tertiary);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.selectable {
+  user-select: text;
+  cursor: text;
+}
+
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Bausteine */
+
+.tinted-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 28%;
+  background: color-mix(in srgb, var(--tint) 16%, transparent);
+  color: var(--tint);
+}
+
+.tinted-icon.is-filled {
+  background: var(--tint);
+  color: #ffffff;
+}
+
+.facet-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 3px 7px;
+  border-radius: var(--chip-corner);
+  font-size: var(--size-caption2);
+  line-height: 1.25;
+  white-space: nowrap;
+  color: var(--label-secondary);
+  background: color-mix(in srgb, var(--fill-quaternary) 60%, transparent);
+}
+
+.facet-chip.is-prominent {
+  font-weight: 600;
+  color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 15%, transparent);
+}
+
+.count-badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: var(--size-caption);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--label-secondary);
+  background: color-mix(in srgb, var(--fill-quaternary) 50%, transparent);
+}
+
+.stale-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tight);
+  flex: none;
+  padding: 3px 7px;
+  border-radius: var(--chip-corner);
+  font-size: var(--size-caption2);
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--tint-orange);
+  background: color-mix(in srgb, var(--tint-orange) 14%, transparent);
+}
+
+.stale-badge.is-compact {
+  padding: 3px 4px;
+}
+
+.countdown-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tight);
+  flex: none;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: var(--size-caption);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 15%, transparent);
+}
+
+.meta-row {
+  font-size: var(--size-caption);
+  color: var(--label-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Knöpfe */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--small);
+  padding: 5px 12px;
+  border: 0.5px solid var(--separator);
+  border-radius: var(--chip-corner);
+  background: var(--control-background);
+  box-shadow: 0 1px 2px var(--shadow-soft);
+  font-size: var(--size-callout);
+  cursor: default;
+}
+
+.button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--label) 5%, var(--control-background));
+}
+
+.button:active:not(:disabled) {
+  background: color-mix(in srgb, var(--label) 10%, var(--control-background));
+}
+
+.button:disabled {
+  opacity: 0.4;
+}
+
+.button.is-prominent {
+  border-color: transparent;
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.button.is-prominent:hover:not(:disabled) {
+  background: color-mix(in srgb, #000 12%, var(--accent));
+}
+
+.button.is-large {
+  padding: 8px 16px;
+  font-size: var(--size-body);
+  border-radius: var(--small);
+}
+
+.button.is-link {
+  border: none;
+  background: none;
+  box-shadow: none;
+  padding: 2px 4px;
+  color: var(--accent);
+  font-size: var(--size-caption);
+}
+
+.button.is-link:hover:not(:disabled) {
+  text-decoration: underline;
+  background: none;
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 26px;
+  border: none;
+  border-radius: var(--chip-corner);
+  background: transparent;
+  color: var(--label);
+  cursor: default;
+}
+
+.icon-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fill-quaternary) 70%, transparent);
+}
+
+.icon-button.is-on {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+
+.icon-button:disabled {
+  opacity: 0.35;
+}
+
+/* Segmentierter Umschalter */
+
+.segmented {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--chip-corner);
+  background: color-mix(in srgb, var(--fill-quaternary) 70%, transparent);
+}
+
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tight);
+  min-width: 28px;
+  padding: 2px 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--label-secondary);
+  font-size: var(--size-caption);
+  cursor: default;
+}
+
+.segmented button.is-active {
+  background: var(--control-background);
+  color: var(--label);
+  box-shadow: 0 1px 2px var(--shadow-soft);
+}
+
+/* Eingabefelder */
+
+.field {
+  padding: 3px 8px;
+  border: 0.5px solid var(--separator);
+  border-radius: var(--chip-corner);
+  background: var(--text-background);
+  color: var(--label);
+  font-size: var(--size-callout);
+  user-select: text;
+}
+
+.field:focus {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: -1px;
+}
+
+/* Ladeanzeige */
+
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--label-quaternary);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.spinner.is-large {
+  width: 28px;
+  height: 28px;
+  border-width: 3px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

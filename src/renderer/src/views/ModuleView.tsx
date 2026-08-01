@@ -1,0 +1,485 @@
+//
+//  ModuleView.tsx
+//  Cairn
+//
+//  Drei Spalten: Rolle, Dokument, Facette. Die zuletzt gesehene PDF-Seite wird
+//  auf Modulebene gemerkt, damit ein Rücksprung dort landet, wo man aufhörte.
+//
+//  Hier liegt auch der Sprung zum Merkblatt: Strg+M merkt sich, wo man stand,
+//  springt zum Merkblatt samt Merkstelle, und Strg+M bringt einen zurück.
+//
+//  Über allem liegt der Lesemodus. Er verdeckt den gesamten Fensterinhalt —
+//  Seitenleiste, Liste und Werkzeugleiste inbegriffen —, bleibt aber ein
+//  Overlay: Auswahl und Rollstand der Spalten überleben ihn. Strg+Eingabe
+//  öffnet ihn und schließt ihn wieder.
+//
+//  Die Rollen, die der Nutzer von Hand vergeben hat, werden hier über das
+//  gescannte Modul gelegt: der Ordner bleibt, wie er ist, verschoben wird nur
+//  die Sicht darauf.
+//
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode
+} from 'react'
+
+import { primaryFacet, type StudyDocument } from '@shared/document'
+import type { Facet } from '@shared/facet'
+import { facetDisplayLabel, facetFileName } from '@shared/facet'
+import { formatBytes, formatFiles } from '@shared/format'
+import type { MenuCommand } from '@shared/ipc'
+import {
+  allDocuments,
+  sectionForRole,
+  staleDocuments,
+  withRoleOverrides,
+  type StudyModule
+} from '@shared/module'
+import { moduleRelative } from '@shared/paths'
+import { roleDisplayName } from '@shared/role'
+import { isPending } from '@shared/state'
+
+import { updateMenuState, useMenuCommand } from '../menu'
+import { useModuleState } from '../moduleState'
+import { useStore } from '../store'
+import DocumentDetailView from './DocumentDetailView'
+import DocumentListView from './DocumentListView'
+import { EmptyState } from './EmptyState'
+import { startOfDocument, type ViewSpot } from './PdfPreview'
+import ReaderView from './ReaderView'
+import RoleSidebar, { type RoleSelection } from './RoleSidebar'
+import { CountdownBadge } from './Theme'
+import { ChevronLeft, Folder, PanelRight, RefreshCw } from './icons'
+
+const sidebarBounds = { min: 224, ideal: 252, max: 320 }
+const listBounds = { min: 300, ideal: 372, max: 520 }
+
+export default function ModuleView({ module: scanned }: { module: StudyModule }): ReactNode {
+  const store = useStore()
+  const moduleState = useModuleState()
+
+  // Erst das Manifest, dann der eigene Zustand: was der Nutzer im Fenster
+  // umgehängt hat, sticht die von Hand gepflegte Datei.
+  const manifestOverrides = store.manifest?.roleOverrides
+  const stateOverrides = moduleState.state.roleOverrides
+  const module = useMemo(
+    () => withRoleOverrides(scanned, { ...manifestOverrides, ...stateOverrides }),
+    [scanned, manifestOverrides, stateOverrides]
+  )
+
+  const [roleSelection, setRoleSelection] = useState<RoleSelection>('all')
+  const [documentId, setDocumentId] = useState<string | undefined>(undefined)
+  const [readerFacet, setReaderFacet] = useState<Facet | undefined>(undefined)
+  const [sidebarWidth, setSidebarWidth] = useState(sidebarBounds.ideal)
+  const [listWidth, setListWidth] = useState(listBounds.ideal)
+  /// Wohin Strg+M zurückspringt, wenn man beim Merkblatt steht. Im Lesemodus
+  /// gehört die Facette dazu, sonst käme man aus dem Merkblatt nicht heraus.
+  const [returnTo, setReturnTo] = useState<{ documentId?: string; facet?: Facet } | undefined>(undefined)
+  /// Wo man in jeder Datei zuletzt stand — Seite und Rollstand. Ohne den
+  /// Rollstand landete ein Rücksprung wieder am Anfang der Seite.
+  const spotMemory = useRef(new Map<string, ViewSpot>())
+
+  const documents = useMemo(() => allDocuments(module), [module])
+  const selectedDocument = useMemo(
+    () => documents.find((document) => document.id === documentId),
+    [documents, documentId]
+  )
+
+  const reference = moduleState.state.referenceDocument
+  const hasReference = reference !== undefined && documents.some((document) => document.id === reference)
+
+  // Der Lesemodus zeigt eine Facette; die Merkstelle gehört aber zum Dokument,
+  // in dem sie liegt.
+  const readerDocument = readerFacet
+    ? documentOwning(documents, selectedDocument, readerFacet)
+    : undefined
+  const readerRelative = readerFacet ? moduleRelative(module.path, readerFacet.path) : undefined
+  const readerStored = readerDocument ? moduleState.entry(readerDocument.id).mark : undefined
+  const readerMark =
+    readerStored && readerStored.facet === readerRelative
+      ? readerStored.rect
+        ? { page: readerStored.page, rect: readerStored.rect }
+        : { page: readerStored.page }
+      : undefined
+
+  const setReaderMark = useCallback(
+    (spot: { page: number; rect?: { x: number; y: number; width: number; height: number } }) => {
+      if (!readerDocument || !readerRelative) return
+      moduleState.setMark(readerDocument.id, {
+        facet: readerRelative,
+        page: spot.page,
+        ...(spot.rect ? { rect: spot.rect } : {})
+      })
+    },
+    [readerDocument, readerRelative, moduleState]
+  )
+
+  // Wechselt die Rolle, muss eine Auswahl weichen, die nicht mehr sichtbar ist.
+  useEffect(() => {
+    if (!documentId) return
+    const visible =
+      roleSelection === 'all'
+        ? documents
+        : roleSelection === 'flagged'
+          ? documents.filter((document) => isPending(moduleState.entry(document.id)))
+          : (sectionForRole(module, roleSelection)?.groups.flatMap((group) => group.documents) ?? [])
+    if (!visible.some((document) => document.id === documentId)) setDocumentId(undefined)
+  }, [roleSelection, module, documents, documentId, moduleState])
+
+  const readSpot = useCallback(
+    (path: string): ViewSpot => spotMemory.current.get(path) ?? startOfDocument,
+    []
+  )
+  const writeSpot = useCallback((path: string, spot: ViewSpot): void => {
+    spotMemory.current.set(path, spot)
+  }, [])
+
+  /// Die Blätter in der Reihenfolge, in der sie gerade in der Liste stehen —
+  /// Rolle und Filter eingerechnet. Strg+Pfeil folgt genau dieser Reihenfolge,
+  /// damit „nächstes Blatt" heißt, was man sieht.
+  const visibleIds = useRef<string[]>([])
+  const onVisibleChange = useCallback((ids: string[]) => {
+    visibleIds.current = ids
+    updateMenuState({ canStepDocuments: ids.length > 1 })
+  }, [])
+
+  /// Ein Blatt weiter oder zurück. An den Enden ist Schluss; ein Umlauf würde
+  /// beim Durchblättern unbemerkt von vorn beginnen.
+  const stepDocument = useCallback(
+    (delta: number) => {
+      const ids = visibleIds.current
+      if (ids.length === 0) return
+      const index = documentId ? ids.indexOf(documentId) : -1
+      const next = index < 0 ? (delta > 0 ? ids[0] : ids[ids.length - 1]) : ids[index + delta]
+      if (!next) return
+
+      setDocumentId(next)
+      // Der Lesemodus zeigt eine Facette, nicht ein Dokument — er muss mit.
+      if (readerFacet) {
+        const target = documents.find((document) => document.id === next)
+        const facet = target ? primaryFacet(target) : undefined
+        if (facet) setReaderFacet(facet)
+      }
+    },
+    [documentId, readerFacet, documents]
+  )
+
+  const assignReference = useCallback(
+    (id: string) => {
+      moduleState.setReferenceDocument(reference === id ? undefined : id)
+    },
+    [moduleState, reference]
+  )
+
+  /// Hin zum Merkblatt, beim zweiten Mal zurück zum vorherigen Dokument. Das
+  /// Merkblatt ist ein anderes Blatt; die Merkstelle sitzt auf dem Blatt, das
+  /// gerade offen ist. Beide bleiben getrennt und haben ihr eigenes Kürzel.
+  const jumpToReference = useCallback(() => {
+    if (!reference || !hasReference) return
+    const target = documents.find((document) => document.id === reference)
+    if (!target) return
+
+    if (documentId === reference) {
+      if (returnTo) {
+        setDocumentId(returnTo.documentId)
+        if (readerFacet && returnTo.facet) setReaderFacet(returnTo.facet)
+        setReturnTo(undefined)
+      }
+      return
+    }
+
+    setReturnTo({ documentId, facet: readerFacet })
+    setRoleSelection('all')
+    setDocumentId(reference)
+
+    // Der Lesemodus zeigt eine Facette, nicht ein Dokument — er muss mit.
+    if (readerFacet) {
+      const next = primaryFacet(target)
+      if (next) setReaderFacet(next)
+    }
+  }, [reference, hasReference, documents, documentId, returnTo, readerFacet])
+
+  const onCommand = useCallback(
+    (command: MenuCommand) => {
+      if (command === 'module.reveal') void store.revealInExplorer(module.path)
+      else if (command === 'reference.jump') jumpToReference()
+      else if (command === 'document.next') stepDocument(1)
+      else if (command === 'document.previous') stepDocument(-1)
+      // Derselbe Griff schließt wieder; das Öffnen liegt in der Detailspalte,
+      // die weiß, welche Facette gerade gezeigt wird.
+      else if (command === 'reader.open' && readerFacet) setReaderFacet(undefined)
+    },
+    [store, module.path, jumpToReference, stepDocument, readerFacet]
+  )
+  useMenuCommand(onCommand)
+
+  useEffect(() => {
+    updateMenuState({ hasReference })
+  }, [hasReference])
+
+  useEffect(() => {
+    updateMenuState({ isReaderOpen: readerFacet !== undefined })
+  }, [readerFacet])
+
+  const subtitle = useMemo(() => {
+    const parts = [formatFiles(module.fileCount), formatBytes(module.byteSize)]
+    const stale = staleDocuments(module).length
+    if (stale > 0) parts.push(stale === 1 ? '1 veraltetes PDF' : `${stale} veraltete PDFs`)
+    return parts.join(' · ')
+  }, [module])
+
+  return (
+    <div className="module-view">
+      <header className="module-toolbar bar-surface">
+        <button className="icon-button" title="Modul schließen" onClick={store.close}>
+          <ChevronLeft size={16} strokeWidth={2} aria-hidden />
+        </button>
+
+        <div className="module-toolbar-title">
+          <span className="module-toolbar-name truncate">{module.name}</span>
+          <span className="module-toolbar-subtitle truncate">{subtitle}</span>
+        </div>
+
+        <div className="module-toolbar-actions">
+          {store.daysUntilExam !== undefined ? (
+            <CountdownBadge days={store.daysUntilExam} title={store.manifest?.examTitle} />
+          ) : null}
+          {store.isLoading ? <div className="spinner" /> : null}
+          <button
+            className="icon-button"
+            title="Modul neu einlesen (Strg+R)"
+            disabled={store.isLoading}
+            onClick={() => void store.reload()}
+          >
+            <RefreshCw size={15} strokeWidth={2} aria-hidden />
+          </button>
+          <button
+            className="icon-button"
+            title="Modulordner im Explorer zeigen"
+            onClick={() => void store.revealInExplorer(module.path)}
+          >
+            <Folder size={15} strokeWidth={2} aria-hidden />
+          </button>
+        </div>
+      </header>
+
+      <div className="module-columns">
+        <div className="module-column" style={{ width: sidebarWidth }}>
+          <RoleSidebar module={module} selection={roleSelection} onSelect={setRoleSelection} />
+        </div>
+        <Splitter width={sidebarWidth} bounds={sidebarBounds} onResize={setSidebarWidth} />
+
+        <div className="module-column" style={{ width: listWidth }}>
+          <DocumentListView
+            module={module}
+            scanned={scanned}
+            roleSelection={roleSelection}
+            selection={documentId}
+            onSelect={setDocumentId}
+            onVisibleChange={onVisibleChange}
+          />
+        </div>
+        <Splitter width={listWidth} bounds={listBounds} onResize={setListWidth} />
+
+        <div className="module-detail">
+          <Detail
+            module={module}
+            document={selectedDocument}
+            isReference={selectedDocument?.id === reference}
+            isReaderOpen={readerFacet !== undefined}
+            readSpot={readSpot}
+            writeSpot={writeSpot}
+            onOpenReader={setReaderFacet}
+            onAssignReference={assignReference}
+          />
+        </div>
+      </div>
+
+      {moduleState.errorMessage ? (
+        <div className="module-error floating-bar">
+          {moduleState.errorMessage}
+          <button className="button is-link" onClick={moduleState.dismissError}>
+            Schließen
+          </button>
+        </div>
+      ) : null}
+
+      {readerFacet ? (
+        <ReaderView
+          // Neue Datei, neuer Anfang: ohne den Schlüssel behielte der
+          // Lesemodus die Seitenzahl der vorigen Datei, statt an der
+          // gemerkten Stelle der neuen aufzumachen.
+          key={readerFacet.path}
+          facet={readerFacet}
+          title={readerTitle(documents, selectedDocument, readerFacet)}
+          subtitle={readerSubtitle(documents, selectedDocument, readerFacet)}
+          startSpot={readSpot(readerFacet.path)}
+          mark={readerMark}
+          onMarkChange={readerDocument ? setReaderMark : undefined}
+          onSpotChange={(spot) => writeSpot(readerFacet.path, spot)}
+          onClose={() => setReaderFacet(undefined)}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function Detail({
+  module,
+  document,
+  isReference,
+  isReaderOpen,
+  readSpot,
+  writeSpot,
+  onOpenReader,
+  onAssignReference
+}: {
+  module: StudyModule
+  document?: StudyDocument
+  isReference: boolean
+  isReaderOpen: boolean
+  readSpot: (path: string) => ViewSpot
+  writeSpot: (path: string, spot: ViewSpot) => void
+  onOpenReader: (facet: Facet) => void
+  onAssignReference: (documentId: string) => void
+}): ReactNode {
+  const store = useStore()
+  const isEmpty = document === undefined
+
+  // Ohne Dokument gibt es keine Facette — die Menüeinträge dazu bleiben gesperrt.
+  useEffect(() => {
+    if (isEmpty) {
+      updateMenuState({
+        hasFacet: false,
+        canOpenReader: false,
+        hasSolution: false,
+        canSetMark: false,
+        hasMark: false,
+        isFlagged: false
+      })
+    }
+  }, [isEmpty])
+
+  if (document) {
+    return (
+      <DocumentDetailView
+        key={document.id}
+        document={document}
+        modulePath={module.path}
+        isReference={isReference}
+        isReaderOpen={isReaderOpen}
+        readSpot={readSpot}
+        writeSpot={writeSpot}
+        onOpenReader={onOpenReader}
+        onAssignReference={onAssignReference}
+      />
+    )
+  }
+
+  if (allDocuments(module).length === 0) {
+    return (
+      <div className="detail-empty column-background">
+        <EmptyState
+          icon={Folder}
+          title="Modul ohne Dokumente"
+          message="Cairn hat in diesem Ordner nichts gefunden, was als Lernstoff zählt."
+        >
+          <button className="button" onClick={() => void store.revealInExplorer(module.path)}>
+            Im Explorer zeigen
+          </button>
+        </EmptyState>
+      </div>
+    )
+  }
+
+  return (
+    <div className="detail-empty column-background">
+      <EmptyState
+        icon={PanelRight}
+        title="Kein Dokument gewählt"
+        message="Wähle links ein Dokument. Facetten wie Lösungen erscheinen dann als eigener Umschalter."
+      />
+    </div>
+  )
+}
+
+// MARK: - Lesemodus
+
+function documentOwning(
+  documents: StudyDocument[],
+  selected: StudyDocument | undefined,
+  facet: Facet
+): StudyDocument | undefined {
+  if (selected?.facets.some((entry) => entry.path === facet.path)) return selected
+  return documents.find((document) => document.facets.some((entry) => entry.path === facet.path))
+}
+
+function readerTitle(
+  documents: StudyDocument[],
+  selected: StudyDocument | undefined,
+  facet: Facet
+): string {
+  return documentOwning(documents, selected, facet)?.title ?? facetFileName(facet)
+}
+
+function readerSubtitle(
+  documents: StudyDocument[],
+  selected: StudyDocument | undefined,
+  facet: Facet
+): string {
+  const owner = documentOwning(documents, selected, facet)
+  const parts: string[] = []
+  if (owner) parts.push(roleDisplayName(owner.role))
+  parts.push(facetDisplayLabel(facet))
+  parts.push(facetFileName(facet))
+  return parts.join('  ·  ')
+}
+
+// MARK: - Spaltenteiler
+
+/// Zieht die Grenze zwischen zwei Spalten. Die Breite bleibt zwischen Mindest-
+/// und Höchstmaß; ein Doppelklick stellt das Wunschmaß wieder her.
+function Splitter({
+  width,
+  bounds,
+  onResize
+}: {
+  width: number
+  bounds: { min: number; ideal: number; max: number }
+  onResize: (width: number) => void
+}): ReactNode {
+  const start = useRef<{ x: number; width: number } | undefined>(undefined)
+
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>): void => {
+    start.current = { x: event.clientX, width }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>): void => {
+    if (!start.current) return
+    const next = start.current.width + (event.clientX - start.current.x)
+    onResize(Math.min(bounds.max, Math.max(bounds.min, Math.round(next))))
+  }
+
+  const onPointerUp = (event: PointerEvent<HTMLDivElement>): void => {
+    start.current = undefined
+    event.currentTarget.releasePointerCapture(event.pointerId)
+  }
+
+  return (
+    <div
+      className="splitter"
+      role="separator"
+      aria-orientation="vertical"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onDoubleClick={() => onResize(bounds.ideal)}
+    />
+  )
+}
