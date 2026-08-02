@@ -44,6 +44,7 @@ let state: MenuState = {
   hasSolution: false,
   hasReference: false,
   canSetMark: false,
+  canCapture: false,
   hasMark: false,
   isFlagged: false,
   recentModules: []
@@ -74,6 +75,7 @@ export function updateMenuState(patch: Partial<MenuState>): void {
     next.hasSolution === state.hasSolution &&
     next.hasReference === state.hasReference &&
     next.canSetMark === state.canSetMark &&
+    next.canCapture === state.canCapture &&
     next.hasMark === state.hasMark &&
     next.isFlagged === state.isFlagged &&
     next.recentModules.length === state.recentModules.length &&

@@ -28,7 +28,7 @@ import {
   type ReactNode
 } from 'react'
 
-import { primaryFacet, type StudyDocument } from '@shared/document'
+import { facetOfKind, hasSolution, primaryFacet, type StudyDocument } from '@shared/document'
 import type { Facet } from '@shared/facet'
 import { facetDisplayLabel, facetFileName } from '@shared/facet'
 import { formatBytes, formatFiles } from '@shared/format'
@@ -46,7 +46,9 @@ import { isPending } from '@shared/state'
 
 import { updateMenuState, useMenuCommand } from '../menu'
 import { useModuleState } from '../moduleState'
+import type { MarkSpot, PdfViewHandle } from '../preview/PdfView'
 import { useStore } from '../store'
+import { captureToCowork } from './cowork'
 import DocumentDetailView from './DocumentDetailView'
 import DocumentListView from './DocumentListView'
 import { EmptyState } from './EmptyState'
@@ -74,12 +76,18 @@ export default function ModuleView({ module: scanned }: { module: StudyModule })
 
   const [roleSelection, setRoleSelection] = useState<RoleSelection>('all')
   const [documentId, setDocumentId] = useState<string | undefined>(undefined)
-  const [readerFacet, setReaderFacet] = useState<Facet | undefined>(undefined)
+  /// Die gewählte Facette gehört hierher, nicht in die Detailspalte: der
+  /// Lesemodus zeigt dieselbe Datei, und Strg+L soll beide umschalten.
+  const [facetPath, setFacetPath] = useState<string | undefined>(undefined)
+  const [isReaderOpen, setReaderOpen] = useState(false)
   const [sidebarWidth, setSidebarWidth] = useState(sidebarBounds.ideal)
   const [listWidth, setListWidth] = useState(listBounds.ideal)
-  /// Wohin Strg+M zurückspringt, wenn man beim Merkblatt steht. Im Lesemodus
-  /// gehört die Facette dazu, sonst käme man aus dem Merkblatt nicht heraus.
-  const [returnTo, setReturnTo] = useState<{ documentId?: string; facet?: Facet } | undefined>(undefined)
+  /// Wohin Strg+M zurückspringt, wenn man beim Merkblatt steht.
+  const [returnTo, setReturnTo] = useState<string | undefined>(undefined)
+  /// Facette, zu der Strg+L zurückführt.
+  const solutionReturn = useRef<string | undefined>(undefined)
+  /// Meldung, wenn ein Ausschnitt nicht bei Cowork ankam.
+  const [captureFailure, setCaptureFailure] = useState<string | undefined>(undefined)
   /// Wo man in jeder Datei zuletzt stand — Seite und Rollstand. Ohne den
   /// Rollstand landete ein Rücksprung wieder am Anfang der Seite.
   const spotMemory = useRef(new Map<string, ViewSpot>())
@@ -90,33 +98,47 @@ export default function ModuleView({ module: scanned }: { module: StudyModule })
     [documents, documentId]
   )
 
+  const currentFacet = useMemo(() => {
+    if (!selectedDocument) return undefined
+    return selectedDocument.facets.find((facet) => facet.path === facetPath) ?? primaryFacet(selectedDocument)
+  }, [selectedDocument, facetPath])
+
   const reference = moduleState.state.referenceDocument
   const hasReference = reference !== undefined && documents.some((document) => document.id === reference)
 
-  // Der Lesemodus zeigt eine Facette; die Merkstelle gehört aber zum Dokument,
-  // in dem sie liegt.
-  const readerDocument = readerFacet
-    ? documentOwning(documents, selectedDocument, readerFacet)
-    : undefined
-  const readerRelative = readerFacet ? moduleRelative(module.path, readerFacet.path) : undefined
-  const readerStored = readerDocument ? moduleState.entry(readerDocument.id).mark : undefined
-  const readerMark =
-    readerStored && readerStored.facet === readerRelative
-      ? readerStored.rect
-        ? { page: readerStored.page, rect: readerStored.rect }
-        : { page: readerStored.page }
+  // Ein anderes Blatt fängt bei seiner primären Facette an.
+  useEffect(() => {
+    setFacetPath(undefined)
+    solutionReturn.current = undefined
+  }, [documentId])
+
+  // Ohne Facette gibt es nichts zu lesen.
+  useEffect(() => {
+    if (!currentFacet) setReaderOpen(false)
+  }, [currentFacet])
+
+  // Die Merkstelle gilt für eine bestimmte Facette; nur dort wird sie gezeigt.
+  // Detailspalte und Lesemodus zeigen dieselbe — deshalb steht sie hier.
+  const entry = selectedDocument ? moduleState.entry(selectedDocument.id) : undefined
+  const currentRelative = currentFacet ? moduleRelative(module.path, currentFacet.path) : undefined
+  const stored = entry?.mark
+  const visibleMark: MarkSpot | undefined =
+    stored && currentRelative && moduleRelative(module.path, stored.facet) === currentRelative
+      ? stored.rect
+        ? { page: stored.page, rect: stored.rect }
+        : { page: stored.page }
       : undefined
 
-  const setReaderMark = useCallback(
-    (spot: { page: number; rect?: { x: number; y: number; width: number; height: number } }) => {
-      if (!readerDocument || !readerRelative) return
-      moduleState.setMark(readerDocument.id, {
-        facet: readerRelative,
+  const applyMark = useCallback(
+    (spot: MarkSpot) => {
+      if (!selectedDocument || !currentRelative) return
+      moduleState.setMark(selectedDocument.id, {
+        facet: currentRelative,
         page: spot.page,
         ...(spot.rect ? { rect: spot.rect } : {})
       })
     },
-    [readerDocument, readerRelative, moduleState]
+    [selectedDocument, currentRelative, moduleState]
   )
 
   // Wechselt die Rolle, muss eine Auswahl weichen, die nicht mehr sichtbar ist.
@@ -157,16 +179,10 @@ export default function ModuleView({ module: scanned }: { module: StudyModule })
       const index = documentId ? ids.indexOf(documentId) : -1
       const next = index < 0 ? (delta > 0 ? ids[0] : ids[ids.length - 1]) : ids[index + delta]
       if (!next) return
-
+      // Der Lesemodus zeigt die gewählte Facette und zieht von selbst mit.
       setDocumentId(next)
-      // Der Lesemodus zeigt eine Facette, nicht ein Dokument — er muss mit.
-      if (readerFacet) {
-        const target = documents.find((document) => document.id === next)
-        const facet = target ? primaryFacet(target) : undefined
-        if (facet) setReaderFacet(facet)
-      }
     },
-    [documentId, readerFacet, documents]
+    [documentId]
   )
 
   const assignReference = useCallback(
@@ -181,28 +197,37 @@ export default function ModuleView({ module: scanned }: { module: StudyModule })
   /// gerade offen ist. Beide bleiben getrennt und haben ihr eigenes Kürzel.
   const jumpToReference = useCallback(() => {
     if (!reference || !hasReference) return
-    const target = documents.find((document) => document.id === reference)
-    if (!target) return
 
     if (documentId === reference) {
       if (returnTo) {
-        setDocumentId(returnTo.documentId)
-        if (readerFacet && returnTo.facet) setReaderFacet(returnTo.facet)
+        setDocumentId(returnTo)
         setReturnTo(undefined)
       }
       return
     }
 
-    setReturnTo({ documentId, facet: readerFacet })
+    setReturnTo(documentId)
     setRoleSelection('all')
     setDocumentId(reference)
+  }, [reference, hasReference, documentId, returnTo])
 
-    // Der Lesemodus zeigt eine Facette, nicht ein Dokument — er muss mit.
-    if (readerFacet) {
-      const next = primaryFacet(target)
-      if (next) setReaderFacet(next)
+  /// Hin zur Lösung, beim zweiten Druck zurück auf die Facette, von der man
+  /// kam. Die Stelle, an der man dort stand, liegt in der Rollerinnerung und
+  /// stellt sich beim Wechsel von selbst wieder her.
+  const toggleSolution = useCallback(() => {
+    if (!selectedDocument || !currentFacet) return
+    const solution = facetOfKind(selectedDocument, 'solution')
+    if (!solution) return
+
+    if (currentFacet.path === solution.path) {
+      const back = solutionReturn.current
+      solutionReturn.current = undefined
+      setFacetPath(back ?? primaryFacet(selectedDocument)?.path)
+      return
     }
-  }, [reference, hasReference, documents, documentId, returnTo, readerFacet])
+    solutionReturn.current = currentFacet.path
+    setFacetPath(solution.path)
+  }, [selectedDocument, currentFacet])
 
   const onCommand = useCallback(
     (command: MenuCommand) => {
@@ -210,11 +235,11 @@ export default function ModuleView({ module: scanned }: { module: StudyModule })
       else if (command === 'reference.jump') jumpToReference()
       else if (command === 'document.next') stepDocument(1)
       else if (command === 'document.previous') stepDocument(-1)
-      // Derselbe Griff schließt wieder; das Öffnen liegt in der Detailspalte,
-      // die weiß, welche Facette gerade gezeigt wird.
-      else if (command === 'reader.open' && readerFacet) setReaderFacet(undefined)
+      else if (command === 'solution.show') toggleSolution()
+      // Derselbe Griff öffnet und schließt.
+      else if (command === 'reader.open') setReaderOpen((open) => !open && currentFacet !== undefined)
     },
-    [store, module.path, jumpToReference, stepDocument, readerFacet]
+    [store, module.path, jumpToReference, stepDocument, toggleSolution, currentFacet]
   )
   useMenuCommand(onCommand)
 
@@ -223,8 +248,29 @@ export default function ModuleView({ module: scanned }: { module: StudyModule })
   }, [hasReference])
 
   useEffect(() => {
-    updateMenuState({ isReaderOpen: readerFacet !== undefined })
-  }, [readerFacet])
+    updateMenuState({ isReaderOpen })
+  }, [isReaderOpen])
+
+  /// Der Ausschnitt aus dem Lesemodus. Gezeichnet wird er dort — nur die
+  /// Fläche kennt das geladene PDF —, abgelegt und übergeben hier.
+  const captureFromReader = useCallback(
+    async (view: PdfViewHandle | null, spot: MarkSpot): Promise<void> => {
+      if (!selectedDocument || !entry) return
+      const failure = await captureToCowork(
+        {
+          view,
+          spot,
+          moduleName: module.name,
+          modulePath: module.path,
+          document: selectedDocument,
+          entry
+        },
+        store.openInCowork
+      )
+      if (failure) setCaptureFailure(failure)
+    },
+    [selectedDocument, entry, module.name, module.path, store.openInCowork]
+  )
 
   const subtitle = useMemo(() => {
     const parts = [formatFiles(module.fileCount), formatBytes(module.byteSize)]
@@ -290,39 +336,58 @@ export default function ModuleView({ module: scanned }: { module: StudyModule })
           <Detail
             module={module}
             document={selectedDocument}
+            facet={currentFacet}
+            onSelectFacet={setFacetPath}
             isReference={selectedDocument?.id === reference}
-            isReaderOpen={readerFacet !== undefined}
+            isReaderOpen={isReaderOpen}
+            mark={visibleMark}
+            onMarkChange={applyMark}
             readSpot={readSpot}
             writeSpot={writeSpot}
-            onOpenReader={setReaderFacet}
+            onOpenReader={() => setReaderOpen(true)}
+            onToggleSolution={toggleSolution}
             onAssignReference={assignReference}
           />
         </div>
       </div>
 
-      {moduleState.errorMessage ? (
+      {moduleState.errorMessage || captureFailure ? (
         <div className="module-error floating-bar">
-          {moduleState.errorMessage}
-          <button className="button is-link" onClick={moduleState.dismissError}>
+          {moduleState.errorMessage ?? captureFailure}
+          <button
+            className="button is-link"
+            onClick={() => {
+              moduleState.dismissError()
+              setCaptureFailure(undefined)
+            }}
+          >
             Schließen
           </button>
         </div>
       ) : null}
 
-      {readerFacet ? (
+      {isReaderOpen && currentFacet && selectedDocument ? (
         <ReaderView
           // Neue Datei, neuer Anfang: ohne den Schlüssel behielte der
           // Lesemodus die Seitenzahl der vorigen Datei, statt an der
           // gemerkten Stelle der neuen aufzumachen.
-          key={readerFacet.path}
-          facet={readerFacet}
-          title={readerTitle(documents, selectedDocument, readerFacet)}
-          subtitle={readerSubtitle(documents, selectedDocument, readerFacet)}
-          startSpot={readSpot(readerFacet.path)}
-          mark={readerMark}
-          onMarkChange={readerDocument ? setReaderMark : undefined}
-          onSpotChange={(spot) => writeSpot(readerFacet.path, spot)}
-          onClose={() => setReaderFacet(undefined)}
+          key={currentFacet.path}
+          facet={currentFacet}
+          title={selectedDocument.title}
+          subtitle={readerSubtitle(selectedDocument, currentFacet)}
+          startSpot={readSpot(currentFacet.path)}
+          mark={visibleMark}
+          onMarkChange={applyMark}
+          onSpotChange={(spot) => writeSpot(currentFacet.path, spot)}
+          isFlagged={entry?.flagged === true}
+          onToggleFlag={() => moduleState.toggleFlagged(selectedDocument.id)}
+          isReference={selectedDocument.id === reference}
+          onAssignReference={() => assignReference(selectedDocument.id)}
+          hasSolution={hasSolution(selectedDocument)}
+          isSolution={currentFacet.kind === 'solution'}
+          onToggleSolution={toggleSolution}
+          onCapture={captureFromReader}
+          onClose={() => setReaderOpen(false)}
         />
       ) : null}
     </div>
@@ -332,20 +397,30 @@ export default function ModuleView({ module: scanned }: { module: StudyModule })
 function Detail({
   module,
   document,
+  facet,
+  onSelectFacet,
   isReference,
   isReaderOpen,
+  mark,
+  onMarkChange,
   readSpot,
   writeSpot,
   onOpenReader,
+  onToggleSolution,
   onAssignReference
 }: {
   module: StudyModule
   document?: StudyDocument
+  facet?: Facet
+  onSelectFacet: (path: string) => void
   isReference: boolean
   isReaderOpen: boolean
+  mark?: MarkSpot
+  onMarkChange: (mark: MarkSpot) => void
   readSpot: (path: string) => ViewSpot
   writeSpot: (path: string, spot: ViewSpot) => void
-  onOpenReader: (facet: Facet) => void
+  onOpenReader: () => void
+  onToggleSolution: () => void
   onAssignReference: (documentId: string) => void
 }): ReactNode {
   const store = useStore()
@@ -359,6 +434,7 @@ function Detail({
         canOpenReader: false,
         hasSolution: false,
         canSetMark: false,
+        canCapture: false,
         hasMark: false,
         isFlagged: false
       })
@@ -371,11 +447,17 @@ function Detail({
         key={document.id}
         document={document}
         modulePath={module.path}
+        moduleName={module.name}
+        facet={facet}
+        onSelectFacet={onSelectFacet}
         isReference={isReference}
         isReaderOpen={isReaderOpen}
+        mark={mark}
+        onMarkChange={onMarkChange}
         readSpot={readSpot}
         writeSpot={writeSpot}
         onOpenReader={onOpenReader}
+        onToggleSolution={onToggleSolution}
         onAssignReference={onAssignReference}
       />
     )
@@ -410,34 +492,8 @@ function Detail({
 
 // MARK: - Lesemodus
 
-function documentOwning(
-  documents: StudyDocument[],
-  selected: StudyDocument | undefined,
-  facet: Facet
-): StudyDocument | undefined {
-  if (selected?.facets.some((entry) => entry.path === facet.path)) return selected
-  return documents.find((document) => document.facets.some((entry) => entry.path === facet.path))
-}
-
-function readerTitle(
-  documents: StudyDocument[],
-  selected: StudyDocument | undefined,
-  facet: Facet
-): string {
-  return documentOwning(documents, selected, facet)?.title ?? facetFileName(facet)
-}
-
-function readerSubtitle(
-  documents: StudyDocument[],
-  selected: StudyDocument | undefined,
-  facet: Facet
-): string {
-  const owner = documentOwning(documents, selected, facet)
-  const parts: string[] = []
-  if (owner) parts.push(roleDisplayName(owner.role))
-  parts.push(facetDisplayLabel(facet))
-  parts.push(facetFileName(facet))
-  return parts.join('  ·  ')
+function readerSubtitle(document: StudyDocument, facet: Facet): string {
+  return [roleDisplayName(document.role), facetDisplayLabel(facet), facetFileName(facet)].join('  ·  ')
 }
 
 // MARK: - Spaltenteiler

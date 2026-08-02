@@ -7,7 +7,14 @@
 //
 
 import { contextBridge, ipcRenderer } from 'electron'
-import type { CairnApi, MenuCommand, MenuState, ScanResult, TextFileResult } from '../shared/ipc'
+import type {
+  CairnApi,
+  MenuCommand,
+  MenuState,
+  ScanResult,
+  SnapshotResult,
+  TextFileResult
+} from '../shared/ipc'
 import type { ModuleState } from '../shared/state'
 
 function subscribe<T>(channel: string, handler: (value: T) => void): () => void {
@@ -32,6 +39,8 @@ const api: CairnApi = {
     ipcRenderer.invoke('state:save', modulePath, state) as Promise<string | undefined>,
 
   openInCowork: (prompt) => ipcRenderer.invoke('cowork:open', prompt) as Promise<string | undefined>,
+  saveSnapshot: (modulePath, name, dataUrl) =>
+    ipcRenderer.invoke('snapshot:save', modulePath, name, dataUrl) as Promise<SnapshotResult>,
 
   revealInExplorer: (path) => ipcRenderer.invoke('shell:reveal', path) as Promise<void>,
   openInDefaultApp: (path) => ipcRenderer.invoke('shell:open', path) as Promise<string | undefined>,

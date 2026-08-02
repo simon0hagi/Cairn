@@ -21,7 +21,8 @@ export function taskPrompt({
   modulePath,
   document,
   entry,
-  task
+  task,
+  snapshot
 }: {
   moduleName: string
   modulePath: string
@@ -29,6 +30,9 @@ export function taskPrompt({
   entry: DocumentState
   /// Fehlt die Aufgabe, geht es um das Blatt als Ganzes.
   task?: string
+  /// Modulrelativer Pfad eines abgelegten Ausschnitts. In die Adresse passt
+  /// nur Text, deshalb steht dort der Pfad und nicht das Bild.
+  snapshot?: { relativePath: string; page: number }
 }): string {
   const primary = primaryFacet(document)
   const files = document.facets
@@ -48,6 +52,15 @@ export function taskPrompt({
     files,
     ''
   ]
+
+  if (snapshot) {
+    lines.push(
+      `Ausschnitt von Seite ${snapshot.page + 1}: ${snapshot.relativePath}`,
+      'Das Bild liegt im Modulordner und ist zugleich in der Zwischenablage —',
+      'sieh es dir an, dort steht, worum es geht.',
+      ''
+    )
+  }
 
   if (task) lines.push('Aufgabe:', task, '')
   const note = entry.note?.trim()

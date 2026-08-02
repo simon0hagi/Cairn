@@ -6,10 +6,9 @@
 //  Titel, Metazeile und Staleness; darunter sitzt der Facetten-Umschalter,
 //  dann bei Bedarf die Merkliste.
 //
-//  Strg+L führt zur Lösung und beim zweiten Druck zurück auf die Facette, von
-//  der man kam — samt der Stelle, an der man dort stand. Der Lesemodus wird
-//  nicht hier gezeigt, sondern über `onOpenReader` an ModuleView gemeldet,
-//  weil er das gesamte Fenster einnimmt.
+//  Welche Facette gezeigt wird, entscheidet ModuleView — der Lesemodus zeigt
+//  dieselbe, und Strg+L schaltet beide zugleich um. Diese Ansicht meldet den
+//  Wunsch über `onSelectFacet` und zeigt an, was ihr gereicht wird.
 //
 
 import {
@@ -22,7 +21,7 @@ import {
   type RefObject
 } from 'react'
 
-import { facetOfKind, isStale, primaryFacet, sortedFacets, type StudyDocument } from '@shared/document'
+import { facetOfKind, isStale, sortedFacets, type StudyDocument } from '@shared/document'
 import {
   facetDisplayLabel,
   facetFileName,
@@ -34,7 +33,6 @@ import {
 } from '@shared/facet'
 import { formatBytes, formatMoment } from '@shared/format'
 import type { MenuCommand } from '@shared/ipc'
-import { moduleRelative } from '@shared/paths'
 import { roleDisplayName } from '@shared/role'
 import { hasTodo, openTaskCount } from '@shared/state'
 
@@ -42,6 +40,7 @@ import { updateMenuState, useMenuCommand } from '../menu'
 import { useModuleState } from '../moduleState'
 import type { MarkSpot, PdfViewHandle } from '../preview/PdfView'
 import { useStore } from '../store'
+import { captureToCowork } from './cowork'
 import { EmptyState, UnsupportedFacetView } from './EmptyState'
 import MarkdownView from './MarkdownView'
 import NotebookPreview from './NotebookPreview'
@@ -52,6 +51,7 @@ import { MetaRow, StaleBadge, TintedIcon } from './Theme'
 import {
   BadgeCheck,
   BookOpen,
+  Camera,
   Crosshair,
   ExternalLink,
   File,
@@ -65,22 +65,36 @@ import {
 export default function DocumentDetailView({
   document,
   modulePath,
+  moduleName,
+  facet: current,
+  onSelectFacet,
   isReference,
   isReaderOpen,
+  mark: visibleMark,
+  onMarkChange,
   readSpot,
   writeSpot,
   onOpenReader,
+  onToggleSolution,
   onAssignReference
 }: {
   document: StudyDocument
   modulePath: string
+  moduleName: string
+  /// Die Facette, die gezeigt wird. Sie gehört ModuleView, damit der
+  /// Lesemodus dieselbe zeigt.
+  facet?: Facet
+  onSelectFacet: (path: string) => void
   /// Wahr, wenn dieses Dokument das Merkblatt des Moduls ist.
   isReference: boolean
   /// Solange der Lesemodus offen ist, gehören Merkstellen ihm.
   isReaderOpen: boolean
+  mark?: MarkSpot
+  onMarkChange: (mark: MarkSpot) => void
   readSpot: (path: string) => ViewSpot
   writeSpot: (path: string, spot: ViewSpot) => void
-  onOpenReader: (facet: Facet) => void
+  onOpenReader: () => void
+  onToggleSolution: () => void
   onAssignReference: (documentId: string) => void
 }): ReactNode {
   const store = useStore()
@@ -88,59 +102,47 @@ export default function DocumentDetailView({
   const facets = useMemo(() => sortedFacets(document), [document])
   const entry = moduleState.entry(document.id)
 
-  /// Auswahl über den Pfad, nicht über die Facettenart — ein Dokument kann zwei
-  /// Facetten derselben Art tragen, etwa zwei Quellen.
-  const [selectedPath, setSelectedPath] = useState<string | undefined>(
-    () => primaryFacet(document)?.path ?? facets[0]?.path
-  )
   const [isTodoOpen, setTodoOpen] = useState(() => hasTodo(entry))
   const [isMarking, setMarking] = useState(false)
+  /// Gesetzt, solange ein Ausschnitt gezogen wird; darin steht, welcher
+  /// Aufgabe er gilt.
+  const [capture, setCapture] = useState<{ task?: string } | undefined>(undefined)
+  const [failure, setFailure] = useState<string | undefined>(undefined)
   const viewRef = useRef<PdfViewHandle | null>(null)
-  /// Facette, zu der Strg+L zurückführt.
-  const solutionReturn = useRef<string | undefined>(undefined)
 
-  const current = useMemo(
-    () => document.facets.find((facet) => facet.path === selectedPath) ?? primaryFacet(document),
-    [document, selectedPath]
-  )
   const solution = facetOfKind(document, 'solution')
   const canSetMark = current !== undefined && facetIsPDF(current)
 
-  /// Hin zur Lösung, beim zweiten Druck zurück. Die Stelle, an der man stand,
-  /// liegt in der Rollerinnerung und stellt sich beim Wechsel von selbst wieder her.
-  const toggleSolution = useCallback(() => {
-    if (!solution || !current) return
-    if (current.path === solution.path) {
-      const back = solutionReturn.current
-      solutionReturn.current = undefined
-      setSelectedPath(back ?? primaryFacet(document)?.path)
-      return
-    }
-    solutionReturn.current = current.path
-    setSelectedPath(solution.path)
-  }, [solution, current, document])
-
-  // Die Merkstelle gilt für eine bestimmte Facette; nur dort wird sie gezeigt.
-  const markFacet = entry.mark ? moduleRelative(modulePath, entry.mark.facet) : undefined
-  const currentRelative = current ? moduleRelative(modulePath, current.path) : undefined
-  const visibleMark: MarkSpot | undefined =
-    entry.mark && markFacet === currentRelative
-      ? entry.mark.rect
-        ? { page: entry.mark.page, rect: entry.mark.rect }
-        : { page: entry.mark.page }
-      : undefined
-
   const applyMark = useCallback(
     (spot: MarkSpot) => {
-      if (!current) return
-      moduleState.setMark(document.id, {
-        facet: moduleRelative(modulePath, current.path),
-        page: spot.page,
-        ...(spot.rect ? { rect: spot.rect } : {})
-      })
+      onMarkChange(spot)
       setMarking(false)
     },
-    [current, document.id, modulePath, moduleState]
+    [onMarkChange]
+  )
+
+  /// Ausschnitt fertig gezogen: zeichnen, ablegen, Cowork öffnen.
+  const sendCapture = useCallback(
+    (spot: MarkSpot) => {
+      const task = capture?.task
+      setCapture(undefined)
+      void (async () => {
+        const message = await captureToCowork(
+          {
+            view: viewRef.current,
+            spot,
+            moduleName,
+            modulePath,
+            document,
+            entry,
+            ...(task ? { task } : {})
+          },
+          store.openInCowork
+        )
+        if (message) setFailure(message)
+      })()
+    },
+    [capture, moduleName, modulePath, document, entry, store.openInCowork]
   )
 
   useEffect(() => {
@@ -149,6 +151,7 @@ export default function DocumentDetailView({
       canOpenReader: current !== undefined,
       hasSolution: solution !== undefined,
       canSetMark,
+      canCapture: canSetMark,
       hasMark: visibleMark !== undefined,
       isFlagged: entry.flagged === true
     })
@@ -163,13 +166,6 @@ export default function DocumentDetailView({
         case 'facet.openExternal':
           if (current) void store.openInDefaultApp(current.path)
           break
-        // Geschlossen wird in ModuleView; hier wird nur geöffnet.
-        case 'reader.open':
-          if (current && !isReaderOpen) onOpenReader(current)
-          break
-        case 'solution.show':
-          toggleSolution()
-          break
         case 'document.flag':
           moduleState.toggleFlagged(document.id)
           setTodoOpen(true)
@@ -177,27 +173,27 @@ export default function DocumentDetailView({
         case 'reference.assign':
           onAssignReference(document.id)
           break
+        // Merkstelle und Ausschnitt gehören im Lesemodus diesem.
         case 'mark.set':
-          if (canSetMark && !isReaderOpen) setMarking((active) => !active)
+          if (canSetMark && !isReaderOpen) {
+            setCapture(undefined)
+            setMarking((active) => !active)
+          }
           break
         case 'mark.jump':
           if (!isReaderOpen) viewRef.current?.toggleMark()
+          break
+        case 'cowork.capture':
+          if (canSetMark && !isReaderOpen) {
+            setMarking(false)
+            setCapture((active) => (active ? undefined : {}))
+          }
           break
         default:
           break
       }
     },
-    [
-      current,
-      canSetMark,
-      isReaderOpen,
-      store,
-      onOpenReader,
-      toggleSolution,
-      moduleState,
-      document.id,
-      onAssignReference
-    ]
+    [current, canSetMark, isReaderOpen, store, moduleState, document.id, onAssignReference]
   )
   useMenuCommand(onCommand)
 
@@ -242,7 +238,7 @@ export default function DocumentDetailView({
               className={`icon-button${current?.path === solution?.path ? ' is-on' : ''}`}
               title="Zur Lösung und zurück (Strg+L)"
               disabled={solution === undefined}
-              onClick={toggleSolution}
+              onClick={onToggleSolution}
             >
               <BadgeCheck size={15} strokeWidth={2} aria-hidden />
             </button>
@@ -276,16 +272,35 @@ export default function DocumentDetailView({
                   : 'Merkstelle setzen (Strg+Umschalt+E)'
               }
               disabled={!canSetMark}
-              onClick={() => setMarking((active) => !active)}
+              onClick={() => {
+                setCapture(undefined)
+                setMarking((active) => !active)
+              }}
             >
               <Crosshair size={15} strokeWidth={2} aria-hidden />
+            </button>
+
+            <button
+              className={`icon-button${capture ? ' is-on' : ''}`}
+              title={
+                capture
+                  ? 'Bereich für den Ausschnitt ziehen; Klick nimmt die ganze Seite'
+                  : 'Ausschnitt an Cowork (Strg+Umschalt+A)'
+              }
+              disabled={!canSetMark}
+              onClick={() => {
+                setMarking(false)
+                setCapture((active) => (active ? undefined : {}))
+              }}
+            >
+              <Camera size={15} strokeWidth={2} aria-hidden />
             </button>
 
             <button
               className="icon-button"
               title="Vollbild-Lesemodus (Strg+Eingabe)"
               disabled={!current}
-              onClick={() => current && onOpenReader(current)}
+              onClick={onOpenReader}
             >
               <BookOpen size={15} strokeWidth={2} aria-hidden />
             </button>
@@ -319,7 +334,7 @@ export default function DocumentDetailView({
                   title={
                     facet.kind === 'solution' ? `${facetFileName(facet)} — Strg+L` : facetFileName(facet)
                   }
-                  onClick={() => setSelectedPath(facet.path)}
+                  onClick={() => onSelectFacet(facet.path)}
                 >
                   {facetDisplayLabel(facet)}
                 </button>
@@ -329,7 +344,17 @@ export default function DocumentDetailView({
         ) : null}
 
         {isTodoOpen ? (
-          <TodoPanel documentId={document.id} entry={entry} document={document} modulePath={modulePath} />
+          <TodoPanel
+            documentId={document.id}
+            entry={entry}
+            document={document}
+            modulePath={modulePath}
+            canCapture={canSetMark}
+            onCapture={(task) => {
+              setMarking(false)
+              setCapture(task ? { task } : {})
+            }}
+          />
         ) : null}
       </header>
 
@@ -346,6 +371,8 @@ export default function DocumentDetailView({
             mark={visibleMark}
             isMarking={isMarking}
             onMarkChange={applyMark}
+            isCapturing={capture !== undefined}
+            onCaptureRegion={sendCapture}
             viewRef={viewRef}
           />
         )}
@@ -356,6 +383,26 @@ export default function DocumentDetailView({
           Bereich auf der Seite ziehen — ein Klick merkt die ganze Seite.
           <button className="button is-link" onClick={() => setMarking(false)}>
             Abbrechen
+          </button>
+        </div>
+      ) : null}
+
+      {capture ? (
+        <div className="mark-hint floating-bar">
+          {capture.task
+            ? `Bereich zu „${capture.task}“ ziehen — ein Klick nimmt die ganze Seite.`
+            : 'Bereich für Cowork ziehen — ein Klick nimmt die ganze Seite.'}
+          <button className="button is-link" onClick={() => setCapture(undefined)}>
+            Abbrechen
+          </button>
+        </div>
+      ) : null}
+
+      {failure ? (
+        <div className="mark-hint floating-bar">
+          {failure}
+          <button className="button is-link" onClick={() => setFailure(undefined)}>
+            Schließen
           </button>
         </div>
       ) : null}
@@ -370,6 +417,8 @@ function Preview({
   mark,
   isMarking,
   onMarkChange,
+  isCapturing,
+  onCaptureRegion,
   viewRef
 }: {
   facet: Facet
@@ -378,6 +427,8 @@ function Preview({
   mark?: MarkSpot
   isMarking: boolean
   onMarkChange: (mark: MarkSpot) => void
+  isCapturing: boolean
+  onCaptureRegion: (spot: MarkSpot) => void
   viewRef: RefObject<PdfViewHandle | null>
 }): ReactNode {
   if (facetIsPDF(facet)) {
@@ -390,6 +441,8 @@ function Preview({
         mark={mark}
         isMarking={isMarking}
         onMarkChange={onMarkChange}
+        isCapturing={isCapturing}
+        onCaptureRegion={onCaptureRegion}
         viewRef={viewRef}
       />
     )

@@ -149,15 +149,25 @@ Facette, von der man kam — samt der Stelle, an der man dort stand.
 Merken: **Strg+D** Blatt vormerken · **Strg+M** zum Merkblatt und beim zweiten Druck
 zurück · Strg+Umschalt+M aktuelles Blatt als Merkblatt festlegen · **Strg+E** zur
 Merkstelle auf demselben Blatt und beim zweiten Druck zurück · Strg+Umschalt+E
-Merkstelle setzen (danach den Bereich ziehen; ein Klick merkt die ganze Seite).
+Merkstelle setzen (danach den Bereich ziehen; ein Klick merkt die ganze Seite) ·
+Strg+Umschalt+A Ausschnitt an Cowork.
 
 Das häufige Kürzel ist das kurze: gesprungen wird oft, gesetzt einmal. Deshalb liegt
 das Springen auf Strg+M und Strg+E, das Festlegen jeweils eine Umschalttaste weiter.
 
 Ansicht: **F1** Übersicht aller Kürzel und Kniffe · F11 Fenster-Vollbild.
 
-Im Lesemodus zusätzlich: ←/→ und Bild auf/ab blättern · Leertaste weiter · Esc
+Im Lesemodus zusätzlich: ↑/↓ rollen stufenlos · ←/→ blättern seitenweise · Bild
+auf/ab und Leertaste um eine Bildschirmseite · Pos1/Ende an Anfang und Ende · Esc
 schließt · +/− zoomen · 0 einpassen · Strg+F im Dokument suchen.
+
+Der Lesemodus ist keine abgespeckte Ansicht: alle Kürzel wirken dort, und die
+Glasleiste oben rechts zeigt Vormerkung, Lösung, Merkblatt, Ausschnitt und
+Merkstelle mit ihrem Zustand. Möglich wird das dadurch, dass die **gewählte
+Facette in `ModuleView` liegt** und nicht in der Detailspalte — Lesemodus und
+Detailspalte zeigen dieselbe Datei, deshalb wechselt Strg+L beide zugleich. Die
+Tasten, die der Lesemodus selbst behandelt, hält er auf (`stopPropagation`):
+sonst führte ein Pfeil zugleich die Auswahl in der Dokumentliste weiter.
 
 In jeder PDF-Fläche zoomt Strg mit dem Mausrad, auf dem Touchpad die Kneifgeste.
 Gezoomt wird das Dokument, nicht die Oberfläche; der Punkt unter dem Zeiger bleibt
@@ -177,6 +187,15 @@ Prompt in `text/coworkPrompt.ts` — Modul, Blatt, modulrelative Dateinamen, Auf
 Notiz — und übergibt ihn über `claude://cowork/new?q=…`. Die Adresse fasst rund 13500
 Zeichen; darüber wird gekappt. Cowork arbeitet ohnehin im selben Ordner, deshalb
 stehen die Pfade und nicht der Inhalt im Prompt.
+
+**Ausschnitt** (Strg+Umschalt+A, Kamera-Knopf): Cairn zeichnet die Seite frisch in
+doppelter Auflösung, schneidet den gezogenen Bereich heraus und legt ihn als PNG
+unter `<Modul>/.cairn/schnappschuesse/` ab — die Ablageregel bleibt damit gewahrt.
+In die Adresse passt nur Text, deshalb nennt der Prompt den modulrelativen Pfad;
+zusätzlich landet das Bild in der Zwischenablage, damit man es im Gespräch selbst
+einfügen kann. Der Weg steht einmal in `views/cowork.ts` und wird von Detailspalte
+und Lesemodus gleichermaßen gegangen. Der Kamera-Knopf neben einer Aufgabe bindet
+den Ausschnitt an genau diese Aufgabe.
 
 ## Bauen
 

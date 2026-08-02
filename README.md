@@ -38,13 +38,19 @@ funktionsfähig — inklusive der LaTeX-Toolchain, die im selben Ordner arbeitet
   Druck genau an die Stelle zurück, an der man gerade las.
 - **Vollbild-Lesemodus** (Strg+Eingabe, derselbe Griff schließt wieder) mit
   schwebender Bedienleiste, Volltextsuche im Dokument, Zoom und vollständiger
-  Tastaturbedienung.
+  Tastaturbedienung. Alle Kürzel wirken auch dort: ↑/↓ rollen stufenlos, ←/→
+  blättern, Strg+L wechselt zur Lösung, und die Leiste zeigt Vormerkung, Merkblatt
+  und Merkstelle mit ihrem Zustand.
 - **Durchblättern.** Strg mit den Pfeiltasten geht ein Blatt weiter oder zurück — in
   der Reihenfolge der Liste, die gerade zu sehen ist. Im Lesemodus wechselt damit auch
   die Datei.
 - **Aufgaben an Claude Cowork.** Jede Aufgabe der Merkliste hat einen Knopf, der
   Cowork mit einem fertigen Prompt öffnet — Modul, Blatt, Dateinamen und die Aufgabe
   selbst stehen darin.
+- **Ausschnitt an Cowork.** Strg+Umschalt+A, dann den Bereich ziehen: Cairn legt ihn
+  als PNG unter `.cairn/schnappschuesse/` ab, kopiert ihn in die Zwischenablage und
+  nennt den Pfad im Prompt. Der Kamera-Knopf neben einer Aufgabe bindet den
+  Ausschnitt an genau diese Aufgabe.
 - **Zoom wie überall.** Strg mit dem Mausrad oder die Kneifgeste auf dem Touchpad
   vergrößern das PDF; der Punkt unter dem Zeiger bleibt liegen.
 - **Gerendertes Markdown** samt GitHub-Tabellen, dazu Notebooks und CSV als Tabelle.
@@ -111,6 +117,7 @@ Die Richtung ist strikt `renderer → shared` und `main → scanner → shared`.
 | Strg+Umschalt+M | als Merkblatt festlegen |
 | Strg+E | zur Merkstelle und zurück |
 | Strg+Umschalt+E | Merkstelle setzen |
+| Strg+Umschalt+A | Ausschnitt an Cowork |
 | F1 | Übersicht aller Kürzel und Kniffe |
 
 ## Stand

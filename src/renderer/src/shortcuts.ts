@@ -170,6 +170,16 @@ export const bindings: Binding[] = [
   },
 
   {
+    key: 'a',
+    ctrl: true,
+    shift: true,
+    command: 'cowork.capture',
+    enabled: (s) => s.canCapture,
+    group: 'Merken',
+    label: 'Ausschnitt an Cowork'
+  },
+
+  {
     key: 'f11',
     run: () => void window.cairn.toggleFullScreen(),
     whileTyping: true,

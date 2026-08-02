@@ -27,3 +27,7 @@ export interface ModuleManifest {
 
 export const manifestDirectoryName = '.cairn'
 export const manifestFileName = 'module.json'
+
+/// Ordner für Ausschnitte, die an Cowork gehen. Er liegt unter `.cairn/`,
+/// damit die Regel bleibt: geschrieben wird nur dort.
+export const snapshotDirectoryName = 'schnappschuesse'

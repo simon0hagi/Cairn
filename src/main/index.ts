@@ -13,9 +13,11 @@
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   Menu,
+  nativeImage,
   nativeTheme,
   net,
   protocol,
@@ -23,11 +25,12 @@ import {
   systemPreferences,
   type MenuItemConstructorOptions
 } from 'electron'
-import { readFile, stat } from 'node:fs/promises'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import type { MenuCommand, MenuState, ScanResult, TextFileResult } from '@shared/ipc'
+import type { MenuCommand, MenuState, ScanResult, SnapshotResult, TextFileResult } from '@shared/ipc'
+import { manifestDirectoryName, snapshotDirectoryName } from '@shared/manifest'
 import { loadManifest } from './library/manifest'
 import {
   clearRecentModules,
@@ -44,6 +47,10 @@ const isDevelopment = !app.isPackaged
 /// Längengrenze des Prompts, den Cowork über seine Adresse entgegennimmt.
 const coworkPromptLimit = 13500
 
+/// Obergrenze für einen Ausschnitt. Eine ganze Seite bei doppelter Auflösung
+/// bleibt weit darunter; alles Größere wäre ein Fehler und keine Absicht.
+const snapshotByteLimit = 24 * 1024 * 1024
+
 let mainWindow: BrowserWindow | undefined
 
 /// Ordner, aus denen das Fenster Dateien laden darf. Ohne diese Liste wäre
@@ -59,6 +66,7 @@ let menuState: MenuState = {
   hasSolution: false,
   hasReference: false,
   canSetMark: false,
+  canCapture: false,
   hasMark: false,
   isFlagged: false,
   recentModules: []
@@ -305,6 +313,15 @@ function buildMenu(): void {
             enabled: menuState.canSetMark,
             click: () => send('mark.set')
           }
+        ),
+        { type: 'separator' },
+        withShortcut(
+          {
+            label: 'Ausschnitt an Cowork',
+            accelerator: 'CmdOrCtrl+Shift+A',
+            enabled: menuState.canCapture,
+            click: () => send('cowork.capture')
+          }
         )
       ]
     },
@@ -444,6 +461,45 @@ function registerHandlers(): void {
       return 'Claude Cowork ließ sich nicht öffnen. Ist die App auf diesem Rechner installiert?'
     }
   })
+
+  /// Ein Ausschnitt geht zwei Wege: als Datei unter `.cairn/schnappschuesse/`,
+  /// damit Cowork ihn im Ordner findet, und in die Zwischenablage, damit man
+  /// ihn im Gespräch selbst einfügen kann. In die Adresse passt er nicht.
+  ipcMain.handle(
+    'snapshot:save',
+    async (_event, modulePath: string, name: string, dataUrl: string): Promise<SnapshotResult> => {
+      if (!isAllowed(modulePath)) return { ok: false, message: 'Der Modulordner ist nicht geöffnet.' }
+
+      // Der Name kommt aus einem Dateinamen und darf trotzdem kein Pfad werden.
+      const safe = name.replace(/[^\p{L}\p{N}_.-]+/gu, '_').replace(/^[.]+/, '').slice(0, 120)
+      if (safe.length === 0) return { ok: false, message: 'Der Ausschnitt hat keinen gültigen Namen.' }
+
+      const prefix = 'data:image/png;base64,'
+      if (!dataUrl.startsWith(prefix)) return { ok: false, message: 'Der Ausschnitt ist kein PNG.' }
+      const data = Buffer.from(dataUrl.slice(prefix.length), 'base64')
+      if (data.byteLength === 0) return { ok: false, message: 'Der Ausschnitt ist leer.' }
+      if (data.byteLength > snapshotByteLimit) return { ok: false, message: 'Der Ausschnitt ist zu groß.' }
+
+      const relativePath = `${manifestDirectoryName}/${snapshotDirectoryName}/${safe}.png`
+      const target = join(resolve(modulePath), manifestDirectoryName, snapshotDirectoryName, `${safe}.png`)
+      try {
+        await mkdir(join(resolve(modulePath), manifestDirectoryName, snapshotDirectoryName), {
+          recursive: true
+        })
+        await writeFile(target, data)
+      } catch (error) {
+        return { ok: false, message: error instanceof Error ? error.message : String(error) }
+      }
+
+      // Die Zwischenablage ist Kür; scheitert sie, liegt die Datei trotzdem.
+      try {
+        clipboard.writeImage(nativeImage.createFromBuffer(data))
+      } catch {
+        // Kein Grund, den Ausschnitt deshalb als gescheitert zu melden.
+      }
+      return { ok: true, path: target, relativePath }
+    }
+  )
 
   ipcMain.handle('shell:reveal', (_event, path: string) => {
     if (isAllowed(path)) shell.showItemInFolder(resolve(path))

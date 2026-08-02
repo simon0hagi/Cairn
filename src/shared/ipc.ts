@@ -37,6 +37,21 @@ export interface TextFileFailure {
 
 export type TextFileResult = TextFileSuccess | TextFileFailure
 
+export interface SnapshotSuccess {
+  ok: true
+  /// Absoluter Pfad der abgelegten Datei.
+  path: string
+  /// Modulrelativer Pfad — das, was im Prompt steht.
+  relativePath: string
+}
+
+export interface SnapshotFailure {
+  ok: false
+  message: string
+}
+
+export type SnapshotResult = SnapshotSuccess | SnapshotFailure
+
 /// Befehle, die aus der Menüleiste kommen und im Fenster ausgeführt werden.
 export type MenuCommand =
   | 'module.choose'
@@ -49,6 +64,7 @@ export type MenuCommand =
   | 'solution.show'
   | 'document.next'
   | 'document.previous'
+  | 'cowork.capture'
   | 'help.shortcuts'
   | 'document.flag'
   | 'reference.jump'
@@ -73,6 +89,8 @@ export interface MenuState {
   hasReference: boolean
   /// Die aktuelle Facette ist ein PDF, auf dem eine Merkstelle liegen kann.
   canSetMark: boolean
+  /// Vom aktuellen Blatt lässt sich ein Ausschnitt für Cowork nehmen.
+  canCapture: boolean
   /// Auf der aktuellen Facette liegt bereits eine Merkstelle.
   hasMark: boolean
   /// Beschriftung des Vormerken-Eintrags: gesetzt oder nicht.
@@ -96,6 +114,11 @@ export interface CairnApi {
   /// Übergibt einen Prompt an die Cowork-App. Liefert eine Meldung, wenn das
   /// Protokoll auf diesem Rechner niemandem gehört.
   openInCowork(prompt: string): Promise<string | undefined>
+
+  /// Legt einen Ausschnitt als PNG unter `<Modul>/.cairn/schnappschuesse/` ab
+  /// und schiebt ihn zugleich in die Zwischenablage. `dataUrl` muss ein
+  /// `data:image/png;base64,`-Wert sein.
+  saveSnapshot(modulePath: string, name: string, dataUrl: string): Promise<SnapshotResult>
 
   revealInExplorer(path: string): Promise<void>
   openInDefaultApp(path: string): Promise<string | undefined>

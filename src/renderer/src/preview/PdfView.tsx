@@ -51,10 +51,23 @@ export interface PdfViewHandle {
   effectiveScale(): number
   /// Springt zur Merkstelle; beim zweiten Aufruf zurück an die Ausgangsstelle.
   toggleMark(): void
+  /// Rollt um so viele Bildpunkte weiter. Die Tastatur bedient darüber das
+  /// stufenlose Rollen, ohne dass die Fläche den Fokus an sich ziehen muss.
+  scrollBy(delta: number): void
+  /// Höhe des Sichtfensters — Grundlage fürs Blättern um eine Bildschirmseite.
+  viewportHeight(): number
+  /// Zeichnet eine Seite frisch und liefert sie als PNG. Ohne Bereich die
+  /// ganze Seite, sonst der Ausschnitt daraus.
+  capture(spot: MarkSpot): Promise<string | undefined>
 }
 
 const pagePadding = 20
 const pageGap = 16
+/// Maßstab, in dem ein Ausschnitt gezeichnet wird. Doppelte Auflösung liest
+/// sich auch dann noch, wenn Cowork das Bild verkleinert.
+const captureScale = 2
+/// Obergrenze der Kantenlänge eines Ausschnitts in Bildpunkten.
+const captureLimit = 4000
 
 /// Seite und Bereich einer gemerkten Stelle, ohne den Bezug auf eine Datei —
 /// den setzt die aufrufende Ansicht.
@@ -76,6 +89,10 @@ export default forwardRef<
     /// Wahr, solange der Nutzer eine Merkstelle zieht.
     isMarking?: boolean
     onMarkChange?: (mark: MarkSpot) => void
+    /// Wahr, solange der Nutzer einen Ausschnitt für Cowork zieht. Beide
+    /// Betriebsarten teilen sich die Fangfläche, nie beide zugleich.
+    isCapturing?: boolean
+    onCaptureRegion?: (spot: MarkSpot) => void
     /// Rollstand, mit dem die Fläche aufmacht — die Stelle, an der man zuletzt war.
     startOffset?: number
     onOffsetChange?: (offset: number) => void
@@ -95,6 +112,8 @@ export default forwardRef<
     mark,
     isMarking = false,
     onMarkChange,
+    isCapturing = false,
+    onCaptureRegion,
     startOffset = 0,
     onOffsetChange,
     onZoomChange,
@@ -353,17 +372,77 @@ export default forwardRef<
     markReturn.current = undefined
   }, [mark])
 
+  /// Rollen ohne Fokus. Die Fläche selbst bekommt keinen Tastaturfokus, sonst
+  /// zöge sie ihn den Feldern der Bedienleiste weg.
+  const scrollByPixels = useCallback((delta: number) => {
+    const container = scrollRef.current
+    if (!container) return
+    container.scrollBy({ top: delta, behavior: 'auto' })
+  }, [])
+
+  /// Eine Seite frisch zeichnen und als PNG liefern. Frisch statt vom Schirm
+  /// abgelesen: das Bild soll auch dann scharf sein, wenn die Seite gerade
+  /// klein dargestellt ist oder noch gar nicht gezeichnet wurde.
+  const capture = useCallback(
+    async (spot: MarkSpot): Promise<string | undefined> => {
+      const index = Math.min(Math.max(spot.page, 0), pdf.numPages - 1)
+      const page = await pdf.getPage(index + 1)
+      const raw = page.getViewport({ scale: captureScale })
+      const fit = Math.min(1, captureLimit / Math.max(raw.width, raw.height))
+      const viewport = page.getViewport({ scale: captureScale * fit })
+
+      const sheet = document.createElement('canvas')
+      sheet.width = Math.max(1, Math.round(viewport.width))
+      sheet.height = Math.max(1, Math.round(viewport.height))
+      const context = sheet.getContext('2d')
+      if (!context) return undefined
+      // Wie auf dem Schirm: LaTeX-PDFs bringen kein Papierweiß mit.
+      context.fillStyle = '#ffffff'
+      context.fillRect(0, 0, sheet.width, sheet.height)
+      await page.render({ canvas: sheet, canvasContext: context, viewport }).promise
+
+      if (!spot.rect) return sheet.toDataURL('image/png')
+
+      const x = Math.round(clamp(spot.rect.x) * sheet.width)
+      const y = Math.round(clamp(spot.rect.y) * sheet.height)
+      const width = Math.max(1, Math.round(Math.min(1 - clamp(spot.rect.x), spot.rect.width) * sheet.width))
+      const height = Math.max(
+        1,
+        Math.round(Math.min(1 - clamp(spot.rect.y), spot.rect.height) * sheet.height)
+      )
+
+      const cut = document.createElement('canvas')
+      cut.width = width
+      cut.height = height
+      const cutContext = cut.getContext('2d')
+      if (!cutContext) return sheet.toDataURL('image/png')
+      cutContext.drawImage(sheet, x, y, width, height, 0, 0, width, height)
+      return cut.toDataURL('image/png')
+    },
+    [pdf]
+  )
+
   useImperativeHandle(
     ref,
-    () => ({ search, clearSearch, effectiveScale: () => scale, toggleMark }),
-    [search, clearSearch, scale, toggleMark]
+    () => ({
+      search,
+      clearSearch,
+      effectiveScale: () => scale,
+      toggleMark,
+      scrollBy: scrollByPixels,
+      viewportHeight: () => scrollRef.current?.clientHeight ?? 0,
+      capture
+    }),
+    [search, clearSearch, scale, toggleMark, scrollByPixels, capture]
   )
 
   const active = activeMatch > 0 ? matches[activeMatch - 1] : undefined
 
   return (
     <div
-      className={`pdf-view${className ? ` ${className}` : ''}${isMarking ? ' is-marking' : ''}`}
+      className={`pdf-view${className ? ` ${className}` : ''}${
+        isMarking || isCapturing ? ' is-marking' : ''
+      }`}
       ref={scrollRef}
       onScroll={onScroll}
     >
@@ -380,6 +459,8 @@ export default forwardRef<
           flash={flash}
           isMarking={isMarking}
           onMarkChange={onMarkChange}
+          isCapturing={isCapturing}
+          onCaptureRegion={onCaptureRegion}
         />
       ))}
     </div>
@@ -398,7 +479,9 @@ function PdfPage({
   mark,
   flash,
   isMarking,
-  onMarkChange
+  onMarkChange,
+  isCapturing,
+  onCaptureRegion
 }: {
   document: PDFDocumentProxy
   index: number
@@ -410,6 +493,8 @@ function PdfPage({
   flash: number
   isMarking: boolean
   onMarkChange?: (mark: MarkSpot) => void
+  isCapturing: boolean
+  onCaptureRegion?: (spot: MarkSpot) => void
 }): ReactNode {
   const hostRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -511,8 +596,12 @@ function PdfPage({
     }
   }
 
+  /// Merkstelle und Ausschnitt ziehen dasselbe Rechteck; nur der Empfänger
+  /// unterscheidet sich.
+  const isDragging = isMarking || isCapturing
+
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    if (!isMarking) return
+    if (!isDragging) return
     event.preventDefault()
     dragStart.current = relativePoint(event)
     setDraft(undefined)
@@ -521,19 +610,21 @@ function PdfPage({
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
     const start = dragStart.current
-    if (!isMarking || !start) return
+    if (!isDragging || !start) return
     setDraft(rectBetween(start, relativePoint(event)))
   }
 
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>): void => {
     const start = dragStart.current
-    if (!isMarking || !start) return
+    if (!isDragging || !start) return
     dragStart.current = undefined
     event.currentTarget.releasePointerCapture(event.pointerId)
     const rect = rectBetween(start, relativePoint(event))
     setDraft(undefined)
     // Ein Klick ohne Ziehen meint die ganze Seite, kein Rechteck von null Größe.
-    onMarkChange?.(rect.width < 0.02 || rect.height < 0.01 ? { page: index } : { page: index, rect })
+    const spot: MarkSpot = rect.width < 0.02 || rect.height < 0.01 ? { page: index } : { page: index, rect }
+    if (isCapturing) onCaptureRegion?.(spot)
+    else onMarkChange?.(spot)
   }
 
   const visibleRect = draft ?? mark?.rect
@@ -566,7 +657,7 @@ function PdfPage({
         />
       ) : null}
 
-      {isMarking ? (
+      {isDragging ? (
         <div
           className="pdf-mark-surface"
           onPointerDown={onPointerDown}

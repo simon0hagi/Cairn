@@ -16,9 +16,11 @@ const groups: ShortcutGroup[] = ['Modul', 'Lesen', 'Merken', 'Ansicht']
 /// Kürzel, die der Lesemodus selbst behandelt und die deshalb nicht in der
 /// Kürzeltabelle stehen.
 const readerKeys: { keys: string; label: string }[] = [
+  { keys: '↑ ↓', label: 'Stufenlos rollen' },
   { keys: '← →', label: 'Seite zurück und vor' },
-  { keys: 'Bild ↑ ↓', label: 'Seite zurück und vor' },
-  { keys: 'Leertaste', label: 'Eine Seite weiter' },
+  { keys: 'Bild ↑ ↓', label: 'Eine Bildschirmseite' },
+  { keys: 'Leertaste', label: 'Eine Bildschirmseite weiter' },
+  { keys: 'Pos1 Ende', label: 'Erste und letzte Seite' },
   { keys: 'Strg+F', label: 'Im Dokument suchen' },
   { keys: '+ −', label: 'Vergrößern und verkleinern' },
   { keys: '0', label: 'Auf Fensterbreite einpassen' },
@@ -42,6 +44,14 @@ const tricks: { title: string; text: string }[] = [
   {
     title: 'Aufgaben an Cowork geben',
     text: 'Jede Aufgabe in der Merkliste hat einen Cowork-Knopf. Cairn baut daraus einen Prompt mit Modul, Blatt und Dateinamen und öffnet damit Claude Cowork.'
+  },
+  {
+    title: 'Ausschnitt an Cowork',
+    text: 'Strg+Umschalt+A schaltet das Ziehen ein; danach ziehst du den Bereich, um den es geht. Cairn legt ihn als PNG unter .cairn/schnappschuesse/ ab, kopiert ihn in die Zwischenablage und nennt den Pfad im Prompt. Der Kamera-Knopf neben einer Aufgabe bindet den Ausschnitt an genau diese Aufgabe.'
+  },
+  {
+    title: 'Der Lesemodus kann alles',
+    text: 'Strg+L, Strg+D, Strg+M, Strg+E und Strg+Umschalt+A wirken auch im Lesemodus, und die Leiste oben rechts zeigt den Zustand. Strg+L wechselt dort die Datei mit.'
   },
   {
     title: 'Liste bedienen',

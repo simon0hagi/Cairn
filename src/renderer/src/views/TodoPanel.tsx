@@ -20,18 +20,24 @@ import { openTaskCount, type DocumentState } from '@shared/state'
 import { useModuleState } from '../moduleState'
 import { useStore } from '../store'
 import { taskPrompt } from '../text/coworkPrompt'
-import { Flag, Sparkles, X } from './icons'
+import { Camera, Flag, Sparkles, X } from './icons'
 
 export default function TodoPanel({
   documentId,
   entry,
   document,
-  modulePath
+  modulePath,
+  canCapture,
+  onCapture
 }: {
   documentId: string
   entry: DocumentState
   document: StudyDocument
   modulePath: string
+  /// Ein Ausschnitt braucht eine PDF-Fläche.
+  canCapture: boolean
+  /// Beginnt das Ziehen eines Ausschnitts; ohne Aufgabe gilt er dem Blatt.
+  onCapture: (task?: string) => void
 }): ReactNode {
   const state = useModuleState()
   const store = useStore()
@@ -83,6 +89,15 @@ export default function TodoPanel({
           <Sparkles size={13} strokeWidth={2} aria-hidden />
           Cowork
         </button>
+
+        <button
+          className="icon-button"
+          title="Ausschnitt an Cowork (Strg+Umschalt+A)"
+          disabled={!canCapture}
+          onClick={() => onCapture()}
+        >
+          <Camera size={13} strokeWidth={2} aria-hidden />
+        </button>
       </div>
 
       {tasks.length > 0 ? (
@@ -108,6 +123,14 @@ export default function TodoPanel({
                 onClick={() => toCowork(task.text)}
               >
                 <Sparkles size={12} strokeWidth={2} aria-hidden />
+              </button>
+              <button
+                className="icon-button todo-item-action"
+                title={`Ausschnitt zu „${task.text}“ an Cowork`}
+                disabled={!canCapture}
+                onClick={() => onCapture(task.text)}
+              >
+                <Camera size={12} strokeWidth={2} aria-hidden />
               </button>
               <button
                 className="icon-button todo-item-action"

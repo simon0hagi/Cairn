@@ -35,6 +35,8 @@ export default function PdfPreview({
   mark,
   isMarking,
   onMarkChange,
+  isCapturing,
+  onCaptureRegion,
   viewRef
 }: {
   path: string
@@ -43,6 +45,8 @@ export default function PdfPreview({
   mark?: MarkSpot
   isMarking?: boolean
   onMarkChange?: (mark: MarkSpot) => void
+  isCapturing?: boolean
+  onCaptureRegion?: (spot: MarkSpot) => void
   /// Griff auf die Fläche, damit die Detailansicht zur Merkstelle springen kann.
   viewRef?: RefObject<PdfViewHandle | null>
 }): ReactNode {
@@ -92,6 +96,8 @@ export default function PdfPreview({
         mark={mark}
         isMarking={isMarking ?? false}
         onMarkChange={onMarkChange}
+        isCapturing={isCapturing ?? false}
+        onCaptureRegion={onCaptureRegion}
       />
       <div className="pdf-page-indicator floating-bar mono" aria-label="Seitenanzeige">
         {formatPage(Math.min(Math.max(pageIndex, 0), document.numPages - 1), document.numPages)}

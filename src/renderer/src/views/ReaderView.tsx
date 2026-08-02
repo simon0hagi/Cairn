@@ -35,6 +35,8 @@ import PdfView, {
 import { usePdfDocument } from '../preview/usePdfDocument'
 import { FacetChip, LoadingPane, TintedIcon } from './Theme'
 import {
+  BadgeCheck,
+  Camera,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -44,12 +46,14 @@ import {
   File,
   FileText,
   FileWarning,
+  Flag,
   MapPin,
   Maximize,
   Maximize2,
   Minimize2,
   Scan,
   Search,
+  Star,
   X,
   ZoomIn,
   ZoomOut,
@@ -58,6 +62,27 @@ import {
 
 /// Sekunden ohne Eingabe, bis die Leisten verschwinden.
 const idleDelay = 2600
+/// Rollweite eines Tastendrucks — etwa drei Zeilen, wie im Browser.
+const lineHeight = 60
+
+/// Tasten, die im Lesemodus ihm allein gehören. Alles andere läuft weiter zur
+/// Ansicht darunter — die Kürzeltabelle des Fensters greift ohnehin vorher.
+const readerKeys = new Set([
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'PageUp',
+  'PageDown',
+  ' ',
+  'Home',
+  'End',
+  '+',
+  '=',
+  '-',
+  '_',
+  '0'
+])
 
 export default function ReaderView({
   facet,
@@ -67,6 +92,14 @@ export default function ReaderView({
   mark,
   onMarkChange,
   onSpotChange,
+  isFlagged,
+  onToggleFlag,
+  isReference,
+  onAssignReference,
+  hasSolution,
+  isSolution,
+  onToggleSolution,
+  onCapture,
   onClose
 }: {
   facet: Facet
@@ -77,6 +110,17 @@ export default function ReaderView({
   mark?: MarkSpot
   onMarkChange?: (mark: MarkSpot) => void
   onSpotChange: (spot: ViewSpot) => void
+  /// Vormerkung, Merkblatt und Lösung stehen auch hier — sonst wirkten die
+  /// Kürzel im Lesemodus, ohne dass man es sähe.
+  isFlagged: boolean
+  onToggleFlag: () => void
+  isReference: boolean
+  onAssignReference: () => void
+  hasSolution: boolean
+  isSolution: boolean
+  onToggleSolution: () => void
+  /// Übergibt einen Ausschnitt; gezeichnet wird er von der Fläche hier.
+  onCapture: (view: PdfViewHandle | null, spot: MarkSpot) => void
   onClose: () => void
 }): ReactNode {
   const isPDF = facetIsPDF(facet)
@@ -96,6 +140,7 @@ export default function ReaderView({
   const [isJumpOpen, setJumpOpen] = useState(false)
   const [jumpText, setJumpText] = useState('')
   const [isMarking, setMarking] = useState(false)
+  const [isCapturing, setCapturing] = useState(false)
 
   const lastActivity = useRef(Date.now())
   const isPointerOverChrome = useRef(false)
@@ -139,13 +184,31 @@ export default function ReaderView({
     [onMarkChange]
   )
 
-  // Die Merkstellen-Kürzel gehören hier dem Lesemodus, nicht der Vorschau dahinter.
+  // MARK: Ausschnitt
+
+  const applyCapture = useCallback(
+    (spot: MarkSpot) => {
+      setCapturing(false)
+      onCapture(viewRef.current, spot)
+    },
+    [onCapture]
+  )
+
+  // Merkstelle und Ausschnitt gehören hier dem Lesemodus, nicht der Vorschau
+  // dahinter — sonst zöge man den Bereich auf einer verdeckten Fläche.
   const onCommand = useCallback(
     (command: MenuCommand) => {
-      if (command === 'mark.set' && canMark) setMarking((active) => !active)
-      else if (command === 'mark.jump') viewRef.current?.toggleMark()
+      if (command === 'mark.set' && canMark) {
+        setCapturing(false)
+        setMarking((active) => !active)
+      } else if (command === 'mark.jump') {
+        viewRef.current?.toggleMark()
+      } else if (command === 'cowork.capture' && isPDF) {
+        setMarking(false)
+        setCapturing((active) => !active)
+      }
     },
-    [canMark]
+    [canMark, isPDF]
   )
   useMenuCommand(onCommand)
 
@@ -188,6 +251,36 @@ export default function ReaderView({
       changePage(Math.min(Math.max(index, 0), pageCount - 1))
     },
     [pageCount, changePage]
+  )
+
+  /// Stufenlos rollen. Im fortlaufenden Band ist das der Normalfall — nur in
+  /// der Einzelseite bleibt der Sprung, dort gibt es nichts zu rollen.
+  const scrollBy = useCallback(
+    (lines: number) => {
+      const view = viewRef.current
+      if (!view) return
+      if (layout === 'single') {
+        goToPage(pageIndex + (lines > 0 ? 1 : -1))
+        return
+      }
+      view.scrollBy(lines * lineHeight)
+    },
+    [layout, pageIndex, goToPage]
+  )
+
+  /// Eine Bildschirmseite weiter — etwas weniger als die volle Höhe, damit
+  /// eine Zeile stehen bleibt und der Blick den Anschluss findet.
+  const scrollScreen = useCallback(
+    (direction: 1 | -1) => {
+      const view = viewRef.current
+      if (!view) return
+      if (layout === 'single') {
+        goToPage(pageIndex + direction)
+        return
+      }
+      view.scrollBy(direction * Math.max(120, view.viewportHeight() * 0.9))
+    },
+    [layout, pageIndex, goToPage]
   )
 
   const stepMatch = useCallback(
@@ -253,6 +346,10 @@ export default function ReaderView({
     const handler = (event: KeyboardEvent): void => {
       noteActivity()
 
+      // Liegt die Übersicht (F1) darüber, gehört ihr die Tastatur — sonst
+      // schlösse Esc beides auf einmal.
+      if (document.querySelector('.help-backdrop')) return
+
       const target = event.target as HTMLElement | null
       const isEditing = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA'
 
@@ -260,6 +357,7 @@ export default function ReaderView({
         event.preventDefault()
         if (isJumpOpen) setJumpOpen(false)
         else if (isMarking) setMarking(false)
+        else if (isCapturing) setCapturing(false)
         else if (isSearchVisible) closeSearch()
         else onClose()
         return
@@ -275,34 +373,51 @@ export default function ReaderView({
       // Strg+Pfeil wechselt das Blatt, nicht die Seite — das gehört der
       // Kürzeltabelle des Fensters.
       if (event.ctrlKey || event.altKey || event.metaKey) return
+      if (!readerKeys.has(event.key)) return
+
+      // Der Lesemodus liegt über der Liste, also gehört ihm die Taste allein.
+      // Ohne das führen die Pfeiltasten zugleich die Auswahl in der Liste
+      // weiter — und mit ihr das Blatt unter dem Lesemodus.
+      event.preventDefault()
+      event.stopPropagation()
 
       switch (event.key) {
+        // Links und rechts blättern, hoch und runter rollen — so wie man es
+        // von einem Betrachter erwartet.
         case 'ArrowLeft':
-        case 'PageUp':
-          event.preventDefault()
           goToPage(pageIndex - 1)
           return
         case 'ArrowRight':
-        case 'PageDown':
-          event.preventDefault()
           goToPage(pageIndex + 1)
           return
+        case 'ArrowUp':
+          scrollBy(-1)
+          return
+        case 'ArrowDown':
+          scrollBy(1)
+          return
+        case 'PageUp':
+          scrollScreen(-1)
+          return
+        case 'PageDown':
         case ' ':
-          event.preventDefault()
-          goToPage(pageIndex + 1)
+          scrollScreen(1)
+          return
+        case 'Home':
+          goToPage(0)
+          return
+        case 'End':
+          goToPage(pageCount - 1)
           return
         case '+':
         case '=':
-          event.preventDefault()
           zoomBy(1.25)
           return
         case '-':
         case '_':
-          event.preventDefault()
           zoomBy(0.8)
           return
         case '0':
-          event.preventDefault()
           setZoom('fit')
           return
         default:
@@ -314,7 +429,10 @@ export default function ReaderView({
     return () => window.removeEventListener('keydown', handler, true)
   }, [
     pageIndex,
+    pageCount,
     goToPage,
+    scrollBy,
+    scrollScreen,
     zoomBy,
     onClose,
     openSearch,
@@ -322,6 +440,7 @@ export default function ReaderView({
     isSearchVisible,
     isJumpOpen,
     isMarking,
+    isCapturing,
     noteActivity
   ])
 
@@ -376,6 +495,8 @@ export default function ReaderView({
           mark={mark}
           isMarking={isMarking}
           onMarkChange={applyMark}
+          isCapturing={isCapturing}
+          onCaptureRegion={applyCapture}
           startOffset={startSpot.offset}
           onOffsetChange={changeOffset}
           onZoomChange={setZoom}
@@ -405,6 +526,45 @@ export default function ReaderView({
                 isEnabled={isPDF && hasDocument}
                 onClick={() => (isSearchVisible ? closeSearch() : openSearch())}
               />
+              <span className="reader-separator" />
+              <ReaderControl
+                icon={Flag}
+                label={isFlagged ? 'Vormerkung aufheben (Strg+D)' : 'Blatt vormerken (Strg+D)'}
+                isOn={isFlagged}
+                onClick={onToggleFlag}
+              />
+              <ReaderControl
+                icon={BadgeCheck}
+                label="Zur Lösung und zurück (Strg+L)"
+                isOn={isSolution}
+                isEnabled={hasSolution}
+                onClick={onToggleSolution}
+              />
+              <ReaderControl
+                icon={Star}
+                label={
+                  isReference
+                    ? 'Merkblatt dieses Moduls (Strg+M springt hierher)'
+                    : 'Als Merkblatt festlegen (Strg+Umschalt+M)'
+                }
+                isOn={isReference}
+                onClick={onAssignReference}
+              />
+              <ReaderControl
+                icon={Camera}
+                label={
+                  isCapturing
+                    ? 'Bereich für den Ausschnitt ziehen; Klick nimmt die ganze Seite'
+                    : 'Ausschnitt an Cowork (Strg+Umschalt+A)'
+                }
+                isOn={isCapturing}
+                isEnabled={isPDF && hasDocument}
+                onClick={() => {
+                  setMarking(false)
+                  setCapturing((active) => !active)
+                }}
+              />
+              <span className="reader-separator" />
               <ReaderControl
                 icon={MapPin}
                 label="Zur Merkstelle und zurück (Strg+E)"
@@ -420,7 +580,10 @@ export default function ReaderView({
                 }
                 isOn={isMarking}
                 isEnabled={canMark && hasDocument}
-                onClick={() => setMarking((active) => !active)}
+                onClick={() => {
+                  setCapturing(false)
+                  setMarking((active) => !active)
+                }}
               />
               <ReaderControl
                 icon={isWindowFullScreen ? Minimize2 : Maximize2}
