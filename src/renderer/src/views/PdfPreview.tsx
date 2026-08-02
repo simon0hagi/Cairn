@@ -21,12 +21,22 @@ import { LoadingPane } from './Theme'
 import { FileWarning } from './icons'
 
 /// Wo man in einer Datei zuletzt stand.
+///
+/// Der Rollstand steht als **Anteil der Seitenhöhe**, nicht in Bildpunkten.
+/// Dieselbe Datei liegt zugleich in der Detailspalte und im Lesemodus, und die
+/// beiden sind verschieden breit — also auch verschieden hoch skaliert. Ein
+/// Wert in Bildpunkten meint in der einen Fläche etwas anderes als in der
+/// anderen; beim Rücksprung landete man deshalb woanders, am Ende der Datei
+/// sogar am Anschlag. Der Anteil gilt in jeder Breite und bei jedem Zoom.
 export interface ViewSpot {
+  /// Nullbasierte Seite, an der der Rollstand hängt.
   page: number
-  offset: number
+  /// Anteil dieser Seite, der oben aus dem Bild gelaufen ist. Darf negativ
+  /// sein: die gemeldete Seite darf auch erst unterhalb des Randes beginnen.
+  fraction: number
 }
 
-export const startOfDocument: ViewSpot = { page: 0, offset: 0 }
+export const startOfDocument: ViewSpot = { page: 0, fraction: 0 }
 
 export default function PdfPreview({
   path,
@@ -53,20 +63,20 @@ export default function PdfPreview({
   const { document, errorMessage, isLoading } = usePdfDocument(path)
   const [pageIndex, setPageIndex] = useState(startSpot.page)
   const [zoom, setZoom] = useState<PdfZoom>('fit')
-  const offset = useRef(startSpot.offset)
+  const fraction = useRef(startSpot.fraction)
 
   const changePage = useCallback(
     (index: number) => {
       setPageIndex(index)
-      onSpotChange({ page: index, offset: offset.current })
+      onSpotChange({ page: index, fraction: fraction.current })
     },
     [onSpotChange]
   )
 
-  const changeOffset = useCallback(
+  const changeFraction = useCallback(
     (value: number) => {
-      offset.current = value
-      onSpotChange({ page: pageIndex, offset: value })
+      fraction.current = value
+      onSpotChange({ page: pageIndex, fraction: value })
     },
     [onSpotChange, pageIndex]
   )
@@ -91,8 +101,8 @@ export default function PdfPreview({
         onZoomChange={setZoom}
         pageIndex={pageIndex}
         onPageIndexChange={changePage}
-        startOffset={startSpot.offset}
-        onOffsetChange={changeOffset}
+        startFraction={startSpot.fraction}
+        onFractionChange={changeFraction}
         mark={mark}
         isMarking={isMarking ?? false}
         onMarkChange={onMarkChange}

@@ -122,12 +122,13 @@ export default function ModuleView({ module: scanned }: { module: StudyModule })
   const entry = selectedDocument ? moduleState.entry(selectedDocument.id) : undefined
   const currentRelative = currentFacet ? moduleRelative(module.path, currentFacet.path) : undefined
   const stored = entry?.mark
-  const visibleMark: MarkSpot | undefined =
-    stored && currentRelative && moduleRelative(module.path, stored.facet) === currentRelative
-      ? stored.rect
-        ? { page: stored.page, rect: stored.rect }
-        : { page: stored.page }
-      : undefined
+  // Fest gehalten, nicht bei jedem Durchlauf neu gebaut: die Fläche hängt den
+  // Rückweg von Strg+E an diesem Wert auf.
+  const visibleMark = useMemo<MarkSpot | undefined>(() => {
+    if (!stored || !currentRelative) return undefined
+    if (moduleRelative(module.path, stored.facet) !== currentRelative) return undefined
+    return stored.rect ? { page: stored.page, rect: stored.rect } : { page: stored.page }
+  }, [stored, currentRelative, module.path])
 
   const applyMark = useCallback(
     (spot: MarkSpot) => {

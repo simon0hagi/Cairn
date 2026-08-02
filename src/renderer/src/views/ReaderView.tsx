@@ -128,7 +128,7 @@ export default function ReaderView({
 
   const viewRef = useRef<PdfViewHandle>(null)
   const [pageIndex, setPageIndex] = useState(startSpot.page)
-  const offset = useRef(startSpot.offset)
+  const fraction = useRef(startSpot.fraction)
   const [layout, setLayout] = useState<PdfLayout>('continuous')
   const [zoom, setZoom] = useState<PdfZoom>('fit')
   const [isChromeVisible, setChromeVisible] = useState(true)
@@ -152,15 +152,15 @@ export default function ReaderView({
   const changePage = useCallback(
     (index: number) => {
       setPageIndex(index)
-      onSpotChange({ page: index, offset: offset.current })
+      onSpotChange({ page: index, fraction: fraction.current })
     },
     [onSpotChange]
   )
 
-  const changeOffset = useCallback(
+  const changeFraction = useCallback(
     (value: number) => {
-      offset.current = value
-      onSpotChange({ page: pageIndex, offset: value })
+      fraction.current = value
+      onSpotChange({ page: pageIndex, fraction: value })
     },
     [onSpotChange, pageIndex]
   )
@@ -497,8 +497,8 @@ export default function ReaderView({
           onMarkChange={applyMark}
           isCapturing={isCapturing}
           onCaptureRegion={applyCapture}
-          startOffset={startSpot.offset}
-          onOffsetChange={changeOffset}
+          startFraction={startSpot.fraction}
+          onFractionChange={changeFraction}
           onZoomChange={setZoom}
           className="is-reader"
         />

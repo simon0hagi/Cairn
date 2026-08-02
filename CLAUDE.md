@@ -89,7 +89,14 @@ sie wäre `cairn://` ein offener Lesezugriff auf die ganze Platte.
   ausgewählt, nicht erraten: die Formelsammlung ist der Regelfall, aber jedes Blatt
   kann es sein. Der Sprung wechselt das Dokument.
 - **Stelle** (`ViewSpot`) — Seite und Rollstand in einer Datei. Gemerkt wird beides,
-  sonst landete ein Rücksprung wieder am Seitenanfang statt dort, wo man las.
+  sonst landete ein Rücksprung wieder am Seitenanfang statt dort, wo man las. Der
+  Rollstand steht als **Anteil der Seitenhöhe**, nicht in Bildpunkten: dieselbe Datei
+  liegt zugleich in der schmalen Detailspalte und im breiten Lesemodus, und beim
+  Zoomen ändert sich der Maßstab ohnehin. `PdfView` fährt die Stelle nach, sobald
+  sich Maßstab oder Seitenhöhe ändern — pdf.js kennt die wahre Höhe einer Seite erst,
+  wenn sie gezeichnet ist, und ein einmal gesetzter Rollstand zeigte danach auf eine
+  andere Stelle im Text. Das eigene Anfahren wird dabei nicht als Rollen gewertet,
+  sonst wanderte die Stelle mit jedem Durchgang ein Stück weiter.
 - **Merkstelle** (`Mark`) — Seite und optionaler Bereich darauf, in Anteilen der Seite
   (0…1) gespeichert. Anteile statt Bildpunkte, sonst wanderte die Markierung beim
   Zoomen. Je Dokument gibt es genau eine.

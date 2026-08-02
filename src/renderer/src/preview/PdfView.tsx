@@ -93,9 +93,12 @@ export default forwardRef<
     /// Betriebsarten teilen sich die Fangfläche, nie beide zugleich.
     isCapturing?: boolean
     onCaptureRegion?: (spot: MarkSpot) => void
-    /// Rollstand, mit dem die Fläche aufmacht — die Stelle, an der man zuletzt war.
-    startOffset?: number
-    onOffsetChange?: (offset: number) => void
+    /// Rollstand, mit dem die Fläche aufmacht — als Anteil der Höhe von
+    /// `pageIndex`, nicht in Bildpunkten. Dieselbe Datei liegt zugleich in der
+    /// schmalen Detailspalte und im breiten Lesemodus; ein Wert in Bildpunkten
+    /// meint dort jeweils etwas anderes.
+    startFraction?: number
+    onFractionChange?: (fraction: number) => void
     /// Meldet einen am Zeiger geänderten Maßstab zurück an die Ansicht.
     onZoomChange?: (zoom: PdfZoom) => void
     className?: string
@@ -114,8 +117,8 @@ export default forwardRef<
     onMarkChange,
     isCapturing = false,
     onCaptureRegion,
-    startOffset = 0,
-    onOffsetChange,
+    startFraction = 0,
+    onFractionChange,
     onZoomChange,
     className
   },
@@ -137,10 +140,23 @@ export default forwardRef<
   /// Der Rollstand vom letzten Besuch wird einmal angefahren, sobald die
   /// Seitenmaße stehen — vorher hätten die Platzhalter noch keine Höhe.
   const restored = useRef(false)
-  /// Punkt unter dem Zeiger beim Zoomen, damit er dort bleibt, wo er war.
-  const zoomAnchor = useRef<
-    { contentX: number; contentY: number; cursorX: number; cursorY: number; from: number } | undefined
-  >(undefined)
+  /// Die Stelle, an der man steht: eine Seite, ein Anteil ihrer Höhe und ein
+  /// fester Abstand in Bildpunkten. Ändert sich der Maßstab, wird sie neu
+  /// angefahren — der Rollbalken erscheint erst, wenn die Seiten gezeichnet
+  /// sind, und verschiebt die Breite noch einmal.
+  ///
+  /// Der Abstand trägt den Zeiger-Zoom: dort soll nicht der obere Rand, sondern
+  /// der Punkt unter dem Zeiger liegen bleiben, und der Zeiger wandert beim
+  /// Zoomen nicht mit. Beim Rollen ist er null.
+  const anchor = useRef({ page: pageIndex, fraction: startFraction, offset: 0 })
+  /// Waagerechter Stand beim Zeiger-Zoom. Seiten hängen nicht nebeneinander,
+  /// deshalb genügt hier das Verhältnis der Maßstäbe.
+  const zoomAcross = useRef<{ contentX: number; cursorX: number; from: number } | undefined>(undefined)
+  /// Zeitpunkt des letzten selbst ausgelösten Rollens. Die Rollmeldung darauf
+  /// darf den Anker nicht neu vermessen: solange die Seiten noch wachsen,
+  /// läge die Messung daneben und der Anker wanderte mit jedem Anfahren ein
+  /// Stück weiter.
+  const applying = useRef(0)
 
   useLayoutEffect(() => {
     const element = scrollRef.current
@@ -195,8 +211,25 @@ export default forwardRef<
     }
     const target = container.querySelector<HTMLElement>(`[data-page="${pageIndex}"]`)
     if (!target) return
+    anchor.current = { page: pageIndex, fraction: 0, offset: 0 }
     container.scrollTo({ top: Math.max(0, offsetWithin(container, target) - pageGap) })
   }, [pageIndex, layout])
+
+  /// Die gemerkte Stelle anfahren. Gemessen wird an der Seite selbst, also
+  /// gilt der Wert in jeder Breite und bei jedem Maßstab.
+  const applyAnchor = useCallback(() => {
+    const container = scrollRef.current
+    if (!container || layout !== 'continuous') return
+    const target = container.querySelector<HTMLElement>(`[data-page="${anchor.current.page}"]`)
+    if (!target || target.offsetHeight === 0) return
+    const next = Math.max(
+      0,
+      scrollTopFor(container, target, anchor.current.fraction) + anchor.current.offset
+    )
+    if (Math.abs(next - container.scrollTop) < 0.5) return
+    applying.current = performance.now()
+    container.scrollTop = next
+  }, [layout])
 
   // Den Rollstand vom letzten Besuch einmal wiederherstellen. Erst wenn die
   // Seitenmaße stehen, haben die Platzhalter eine Höhe und der Wert trifft.
@@ -206,36 +239,80 @@ export default forwardRef<
     restored.current = true
     appliedPage.current = pageIndex
     if (layout !== 'continuous') return
+    if (pageIndex === 0 && startFraction === 0) return
 
-    if (startOffset > 0) {
-      container.scrollTop = startOffset
-      return
+    anchor.current = { page: pageIndex, fraction: startFraction, offset: 0 }
+    applyAnchor()
+  }, [baseSize, width, layout, pageIndex, startFraction, applyAnchor])
+
+  // Seiten bekommen ihre wahre Höhe erst, wenn pdf.js sie gezeichnet hat —
+  // und der Maßstab steht erst, wenn die Breite gemessen ist. Bis dahin sind
+  // die Platzhalter zu klein oder zu groß, und ein einmal angefahrener
+  // Rollstand zeigt danach auf eine andere Stelle im Text. Deshalb wird die
+  // Stelle bei jeder Größenänderung neu angefahren; rollt man selbst, ist der
+  // Anker ohnehin aktuell und das Anfahren bleibt wirkungslos.
+  useEffect(() => {
+    const container = scrollRef.current
+    if (!container) return
+    const observer = new ResizeObserver(() => applyAnchor())
+    for (const page of container.querySelectorAll<HTMLElement>('[data-page]')) observer.observe(page)
+    return () => observer.disconnect()
+  }, [visiblePages.length, layout, applyAnchor])
+
+  // Rollt der Nutzer selbst, gilt sofort wieder seine Stelle — auch mitten im
+  // Nachziehen. Sonst zöge die Fläche ihn zurück, während die Seiten noch
+  // gezeichnet werden.
+  useEffect(() => {
+    const container = scrollRef.current
+    if (!container) return
+    const release = (): void => {
+      applying.current = 0
     }
-    if (pageIndex > 0) {
-      const target = container.querySelector<HTMLElement>(`[data-page="${pageIndex}"]`)
-      if (target) container.scrollTop = Math.max(0, offsetWithin(container, target) - pageGap)
+    container.addEventListener('wheel', release, { passive: true })
+    container.addEventListener('pointerdown', release)
+    window.addEventListener('keydown', release, true)
+    return () => {
+      container.removeEventListener('wheel', release)
+      container.removeEventListener('pointerdown', release)
+      window.removeEventListener('keydown', release, true)
     }
-  }, [baseSize, width, layout, pageIndex, startOffset])
+  }, [])
 
   // Beim Rollen melden, welche Seite oben steht und wo genau man ist.
   const onScroll = useCallback(() => {
     const container = scrollRef.current
     if (!container) return
-    onOffsetChange?.(container.scrollTop)
-    if (layout === 'single') return
+    // Das eigene Anfahren ist keine Ortsänderung — es stellt sie nur her.
+    if (performance.now() - applying.current < 200) return
+    if (layout === 'single') {
+      onFractionChange?.(0)
+      return
+    }
 
+    // Die gemeldete Seite ist die, auf die man blickt: diejenige, die oben im
+    // ersten Drittel steht. Der Anteil misst gegen genau diese Seite und darf
+    // deshalb auch negativ sein, wenn sie erst unter dem Rand beginnt.
     const line = container.clientHeight * 0.35
     const top = container.getBoundingClientRect().top
     let current = 0
-    for (const element of container.querySelectorAll<HTMLElement>('[data-page]')) {
-      if (element.getBoundingClientRect().top - top <= line) {
-        current = Number(element.dataset.page ?? '0')
+    let element: HTMLElement | undefined
+    for (const candidate of container.querySelectorAll<HTMLElement>('[data-page]')) {
+      if (candidate.getBoundingClientRect().top - top <= line) {
+        current = Number(candidate.dataset.page ?? '0')
+        element = candidate
       } else break
     }
+
+    if (element && element.offsetHeight > 0) {
+      const fraction = (container.scrollTop - (offsetWithin(container, element) - pageGap)) / element.offsetHeight
+      anchor.current = { page: current, fraction, offset: 0 }
+      onFractionChange?.(fraction)
+    }
+
     if (current === pageIndex) return
     appliedPage.current = current
     onPageIndexChange(current)
-  }, [layout, pageIndex, onPageIndexChange, onOffsetChange])
+  }, [layout, pageIndex, onPageIndexChange, onFractionChange])
 
   // MARK: - Zoom am Zeiger
   //
@@ -252,13 +329,22 @@ export default forwardRef<
       const box = container.getBoundingClientRect()
       const cursorX = event.clientX - box.left
       const cursorY = event.clientY - box.top
-      zoomAnchor.current = {
-        contentX: container.scrollLeft + cursorX,
-        contentY: container.scrollTop + cursorY,
-        cursorX,
-        cursorY,
-        from: scale
+
+      // Der Punkt unter dem Zeiger wird zur Stelle, an der die Fläche hängt.
+      const point = container.scrollTop + cursorY
+      let target: HTMLElement | undefined
+      for (const page of container.querySelectorAll<HTMLElement>('[data-page]')) {
+        if (offsetWithin(container, page) - pageGap <= point) target = page
+        else break
       }
+      if (target && target.offsetHeight > 0) {
+        anchor.current = {
+          page: Number(target.dataset.page ?? '0'),
+          fraction: (point - (offsetWithin(container, target) - pageGap)) / target.offsetHeight,
+          offset: -cursorY
+        }
+      }
+      zoomAcross.current = { contentX: container.scrollLeft + cursorX, cursorX, from: scale }
       // Eine Radraste sind 120 Einheiten und soll rund ein Zehntel ausmachen.
       // Der Faktor je Ereignis wird gedeckelt, damit ein grober Schub vom
       // Touchpad nicht in einem Satz durch den ganzen Bereich fährt.
@@ -271,15 +357,21 @@ export default forwardRef<
     return () => container.removeEventListener('wheel', onWheel)
   }, [scale, onZoomChange])
 
+  // Der Maßstab hat sich geändert: durch den Zeiger, durch eine andere Breite
+  // oder weil die Seiten endlich gezeichnet sind. In jedem Fall führt die
+  // gemerkte Stelle. Ohne Nachziehen bliebe der Rollstand in Bildpunkten
+  // stehen und man stünde plötzlich woanders im Text.
   useLayoutEffect(() => {
     const container = scrollRef.current
-    const anchor = zoomAnchor.current
-    if (!container || !anchor) return
-    zoomAnchor.current = undefined
-    const ratio = scale / anchor.from
-    container.scrollTop = Math.max(0, anchor.contentY * ratio - anchor.cursorY)
-    container.scrollLeft = Math.max(0, anchor.contentX * ratio - anchor.cursorX)
-  }, [scale])
+    if (!container) return
+
+    const across = zoomAcross.current
+    if (across) {
+      zoomAcross.current = undefined
+      container.scrollLeft = Math.max(0, across.contentX * (scale / across.from) - across.cursorX)
+    }
+    if (restored.current) applyAnchor()
+  }, [scale, layout, applyAnchor])
 
   const search = useCallback(
     async (term: string): Promise<number> => {
@@ -368,9 +460,17 @@ export default forwardRef<
   }, [mark, layout, pageIndex, onPageIndexChange])
 
   // Wird die Stelle neu gesetzt oder fällt sie weg, ist der Rückweg hinfällig.
+  //
+  // Geprüft wird der Wert, nicht das Objekt: die aufrufende Ansicht baut die
+  // Merkstelle bei jedem Durchlauf neu auf. Am Objekt gemessen wäre der
+  // Rückweg ständig vergessen, und der zweite Druck auf Strg+E spränge wieder
+  // zur Stelle, statt zurückzuführen — man landete unter dem Ausgangspunkt.
+  const markKey = mark
+    ? `${mark.page}:${mark.rect?.x ?? ''}:${mark.rect?.y ?? ''}:${mark.rect?.width ?? ''}:${mark.rect?.height ?? ''}`
+    : ''
   useEffect(() => {
     markReturn.current = undefined
-  }, [mark])
+  }, [markKey])
 
   /// Rollen ohne Fokus. Die Fläche selbst bekommt keinen Tastaturfokus, sonst
   /// zöge sie ihn den Feldern der Bedienleiste weg.
@@ -674,6 +774,12 @@ function PdfPage({
 /// positionierten Vorfahren, nicht gegen den Rollbereich.
 function offsetWithin(container: HTMLElement, element: HTMLElement): number {
   return element.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop
+}
+
+/// Rollstand, bei dem die Seite um `fraction` ihrer Höhe über den oberen Rand
+/// hinausgelaufen ist — die Umkehrung dessen, was beim Rollen gemeldet wird.
+function scrollTopFor(container: HTMLElement, page: HTMLElement, fraction: number): number {
+  return offsetWithin(container, page) - pageGap + fraction * page.offsetHeight
 }
 
 function clamp(value: number): number {
