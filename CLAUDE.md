@@ -24,7 +24,8 @@ Drag & Drop (ab M5), die Dateien konventionsgerecht umbenennt und einsortiert �
 stillschweigend.
 
 Die einzige Ablage außerhalb des Modulordners ist `%APPDATA%/cairn/preferences.json` —
-dort steht nur, welche Ordner zuletzt offen waren.
+dort steht, welche Ordner zuletzt offen waren und welche Tastenkürzel der Nutzer
+umgelegt hat. Beides gehört zum Rechner, nicht zum Modul.
 
 ## Referenzmodul
 
@@ -37,7 +38,7 @@ nur locker oder gar nicht folgen, muss die App aushalten, ohne zu meckern.
 
 | Ordner | Verantwortung | Abhängigkeiten |
 |---|---|---|
-| `src/shared/` | Rollen, Facetten, Dokumente, Modul, Manifest, Beschriftungen, IPC-Vertrag. Reine Werttypen und Funktionen. | keine |
+| `src/shared/` | Rollen, Facetten, Dokumente, Modul, Manifest, Tastenkombinationen, Beschriftungen, IPC-Vertrag. Reine Werttypen und Funktionen. | keine |
 | `src/main/scanner/` | Verzeichnis-Scan, Rollenzuordnung, Facetten-Paarung, Titelbildung. Reine Funktionen. | shared |
 | `src/main/library/` | `preferences.json`, `.cairn/module.json`, `.cairn/state.json`. | shared |
 | `src/main/index.ts` | Fenster, Menüleiste, IPC, `cairn://`-Protokoll. | shared, scanner, library |
@@ -184,8 +185,22 @@ Dieselbe Tabelle speist die Übersicht hinter F1. F11 bleibt bewusst beim
 Fenster-Vollbild, wie unter Windows üblich.
 
 Steht der Zeiger in einem Feld, ruhen die Kürzel: nur die mit `whileTyping` markierten
-greifen noch (Modul öffnen, neu einlesen, schließen, F1, F11). Sonst risse Strg+←
-mitten in einer Notiz das Blatt weg, statt ein Wort zurückzugehen.
+greifen noch (Modul öffnen, neu einlesen, schließen, F1, F11) — und auch die nur mit
+Zusatztaste. Sonst risse Strg+← mitten in einer Notiz das Blatt weg, statt ein Wort
+zurückzugehen, und ein blankes O öffnete beim Tippen den Dateidialog.
+
+**Umlegen.** Jede Handlung trägt eine Kennung (`id`, meist der Menübefehl). Ein Klick
+auf die Taste in der F1-Übersicht nimmt den nächsten Griff auf; die Abweichung steht
+unter dieser Kennung in `preferences.json`, die Tabelle bleibt das Ausgelieferte.
+Einzelne Buchstaben sind zulässig — in Cairn tippt man nur in Feldern, und dort ruhen
+die Kürzel ohnehin. Nicht vergeben lassen sich Esc und Tab, Strg+F (Suche im Dokument)
+und, ohne Zusatztaste, die Tasten, mit denen der Lesemodus blättert und zoomt; ein
+belegter Griff wird mit Nennung der Handlung abgelehnt. `chordProblem` in
+`shortcuts.ts` ist die eine Stelle, die das entscheidet.
+
+Die Menüleiste beschriftet ihre Einträge mit dem, was gerade gilt: das Fenster meldet
+die abweichenden Kürzel als `shortcutLabels` im Menüzustand mit. Ohne das behauptete
+das Menü etwas Falsches.
 
 ### Cowork
 

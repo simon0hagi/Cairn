@@ -47,7 +47,8 @@ let state: MenuState = {
   canCapture: false,
   hasMark: false,
   isFlagged: false,
-  recentModules: []
+  recentModules: [],
+  shortcutLabels: {}
 }
 
 let pending = false
@@ -61,6 +62,12 @@ function flush(): void {
 /// überhaupt etwas bewirken kann.
 export function currentMenuState(): MenuState {
   return state
+}
+
+function sameLabels(lhs: Record<string, string>, rhs: Record<string, string>): boolean {
+  const keys = Object.keys(lhs)
+  if (keys.length !== Object.keys(rhs).length) return false
+  return keys.every((key) => lhs[key] === rhs[key])
 }
 
 /// Trägt Teile des Menüzustands nach. Gleiche Werte lösen nichts aus.
@@ -79,7 +86,8 @@ export function updateMenuState(patch: Partial<MenuState>): void {
     next.hasMark === state.hasMark &&
     next.isFlagged === state.isFlagged &&
     next.recentModules.length === state.recentModules.length &&
-    next.recentModules.every((path, index) => state.recentModules[index] === path)
+    next.recentModules.every((path, index) => state.recentModules[index] === path) &&
+    sameLabels(next.shortcutLabels, state.shortcutLabels)
   ) {
     return
   }

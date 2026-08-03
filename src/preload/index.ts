@@ -15,6 +15,7 @@ import type {
   SnapshotResult,
   TextFileResult
 } from '../shared/ipc'
+import type { Chord } from '../shared/shortcuts'
 import type { ModuleState } from '../shared/state'
 
 function subscribe<T>(channel: string, handler: (value: T) => void): () => void {
@@ -41,6 +42,9 @@ const api: CairnApi = {
   openInCowork: (prompt) => ipcRenderer.invoke('cowork:open', prompt) as Promise<string | undefined>,
   saveSnapshot: (modulePath, name, dataUrl) =>
     ipcRenderer.invoke('snapshot:save', modulePath, name, dataUrl) as Promise<SnapshotResult>,
+
+  loadShortcuts: () => ipcRenderer.invoke('shortcuts:load') as Promise<Record<string, Chord>>,
+  saveShortcuts: (overrides) => ipcRenderer.invoke('shortcuts:save', overrides) as Promise<void>,
 
   revealInExplorer: (path) => ipcRenderer.invoke('shell:reveal', path) as Promise<void>,
   openInDefaultApp: (path) => ipcRenderer.invoke('shell:open', path) as Promise<string | undefined>,

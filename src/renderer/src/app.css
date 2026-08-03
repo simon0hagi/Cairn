@@ -1749,8 +1749,11 @@
 }
 
 .help-row dt {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   flex: none;
-  min-width: 118px;
+  min-width: 148px;
   font-size: var(--size-caption);
   color: var(--label-secondary);
 }
@@ -1758,6 +1761,55 @@
 .help-row dd {
   margin: 0;
   font-size: var(--size-callout);
+}
+
+/* Die Taste ist ein Knopf: ein Klick nimmt den nächsten Griff auf. */
+
+.help-key {
+  padding: 2px var(--tight);
+  border: 0.5px solid transparent;
+  border-radius: var(--chip-corner);
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--size-caption);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: default;
+}
+
+.help-key:hover:not(.is-fixed) {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  color: var(--label);
+}
+
+.help-key.is-recording {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--label);
+}
+
+.help-key.is-fixed {
+  padding-left: 0;
+}
+
+.help-key-reset {
+  width: 20px;
+  height: 20px;
+  color: var(--label-tertiary);
+}
+
+.help-problem {
+  padding: var(--small) var(--medium);
+  border-radius: var(--row-corner);
+  background: color-mix(in srgb, var(--tint-orange) 15%, transparent);
+  color: var(--tint-orange);
+  font-size: var(--size-caption);
+}
+
+.help-reset {
+  flex: none;
+  font-size: var(--size-caption);
 }
 
 .help-tricks {

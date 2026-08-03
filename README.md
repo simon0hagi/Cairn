@@ -120,6 +120,12 @@ Die Richtung ist strikt `renderer → shared` und `main → scanner → shared`.
 | Strg+Umschalt+A | Ausschnitt an Cowork |
 | F1 | Übersicht aller Kürzel und Kniffe |
 
+Alle Kürzel lassen sich umlegen: F1 drücken, auf die Taste klicken, neuen Griff
+drücken. Einzelne Buchstaben sind erlaubt — getippt wird in Cairn nur in Notizen und
+Feldern, und dort ruhen die Kürzel. Die Abweichungen stehen in
+`%APPDATA%/cairn/preferences.json`; „Kürzel zurücksetzen" oben im Fenster stellt den
+Auslieferungszustand wieder her.
+
 ## Stand
 
 Lesend vollständig: Modul öffnen, Scan, Rollen, Paarung, Vorschau, Lesemodus,

@@ -36,8 +36,11 @@ import {
   clearRecentModules,
   forgetModule,
   recentModules,
-  rememberModule
+  rememberModule,
+  saveShortcutOverrides,
+  shortcutOverrides
 } from './library/preferences'
+import type { Chord } from '@shared/shortcuts'
 import { loadState, saveState } from './library/state'
 import { quickStats, scanModule } from './scanner/moduleScanner'
 import { emptyModuleState, type ModuleState } from '@shared/state'
@@ -69,7 +72,8 @@ let menuState: MenuState = {
   canCapture: false,
   hasMark: false,
   isFlagged: false,
-  recentModules: []
+  recentModules: [],
+  shortcutLabels: {}
 }
 
 protocol.registerSchemesAsPrivileged([
@@ -157,10 +161,18 @@ function send(command: MenuCommand): void {
 /// Windows löst die Menüleiste im Fenster-Vollbild ab; registrierte Kürzel
 /// gehen dabei mit verloren. Ausgelöst wird deshalb im Fenster
 /// (`src/renderer/src/shortcuts.ts`), hier steht das Kürzel nur noch da.
+///
+/// Welche Taste das ist, weiß ebenfalls nur das Fenster — der Nutzer kann sie
+/// umlegen. Fehlt die Meldung, steht das ausgelieferte Kürzel da.
 function withShortcut(
+  id: string,
   item: MenuItemConstructorOptions & { accelerator: string }
 ): MenuItemConstructorOptions {
-  return { ...item, registerAccelerator: false }
+  return {
+    ...item,
+    accelerator: menuState.shortcutLabels[id] ?? item.accelerator,
+    registerAccelerator: false
+  }
 }
 
 function buildMenu(): void {
@@ -180,6 +192,7 @@ function buildMenu(): void {
       label: 'Datei',
       submenu: [
         withShortcut(
+          'module.choose',
           {
             label: 'Modul öffnen…',
             accelerator: 'CmdOrCtrl+O',
@@ -199,6 +212,7 @@ function buildMenu(): void {
       label: 'Modul',
       submenu: [
         withShortcut(
+          'module.reload',
           {
             label: 'Neu einlesen',
             accelerator: 'CmdOrCtrl+R',
@@ -207,6 +221,7 @@ function buildMenu(): void {
           }
         ),
         withShortcut(
+          'module.close',
           {
             label: 'Modul schließen',
             accelerator: 'CmdOrCtrl+Shift+W',
@@ -216,6 +231,7 @@ function buildMenu(): void {
         ),
         { type: 'separator' },
         withShortcut(
+          'facet.reveal',
           {
             label: 'Im Explorer zeigen',
             accelerator: 'CmdOrCtrl+Shift+F',
@@ -224,6 +240,7 @@ function buildMenu(): void {
           }
         ),
         withShortcut(
+          'facet.openExternal',
           {
             label: 'In Standard-App öffnen',
             accelerator: 'CmdOrCtrl+Shift+O',
@@ -233,6 +250,7 @@ function buildMenu(): void {
         ),
         { type: 'separator' },
         withShortcut(
+          'reader.open',
           {
             label: menuState.isReaderOpen ? 'Lesemodus verlassen' : 'Lesemodus',
             accelerator: 'CmdOrCtrl+Enter',
@@ -241,6 +259,7 @@ function buildMenu(): void {
           }
         ),
         withShortcut(
+          'solution.show',
           {
             label: 'Zur Lösung und zurück',
             accelerator: 'CmdOrCtrl+L',
@@ -250,6 +269,7 @@ function buildMenu(): void {
         ),
         { type: 'separator' },
         withShortcut(
+          'document.next',
           {
             label: 'Nächstes Blatt',
             accelerator: 'CmdOrCtrl+Right',
@@ -258,6 +278,7 @@ function buildMenu(): void {
           }
         ),
         withShortcut(
+          'document.previous',
           {
             label: 'Vorheriges Blatt',
             accelerator: 'CmdOrCtrl+Left',
@@ -271,6 +292,7 @@ function buildMenu(): void {
       label: 'Merken',
       submenu: [
         withShortcut(
+          'document.flag',
           {
             label: menuState.isFlagged ? 'Vormerkung aufheben' : 'Blatt vormerken',
             accelerator: 'CmdOrCtrl+D',
@@ -282,6 +304,7 @@ function buildMenu(): void {
         // Merkblatt: ein anderes Dokument des Moduls. Merkstelle: eine Stelle
         // auf dem Blatt, das gerade offen ist. Zwei Wege, zwei Kürzel.
         withShortcut(
+          'reference.jump',
           {
             label: 'Zum Merkblatt und zurück',
             accelerator: 'CmdOrCtrl+M',
@@ -290,6 +313,7 @@ function buildMenu(): void {
           }
         ),
         withShortcut(
+          'reference.assign',
           {
             label: 'Als Merkblatt festlegen',
             accelerator: 'CmdOrCtrl+Shift+M',
@@ -299,6 +323,7 @@ function buildMenu(): void {
         ),
         { type: 'separator' },
         withShortcut(
+          'mark.jump',
           {
             label: 'Zur Merkstelle und zurück',
             accelerator: 'CmdOrCtrl+E',
@@ -307,6 +332,7 @@ function buildMenu(): void {
           }
         ),
         withShortcut(
+          'mark.set',
           {
             label: 'Merkstelle setzen',
             accelerator: 'CmdOrCtrl+Shift+E',
@@ -316,6 +342,7 @@ function buildMenu(): void {
         ),
         { type: 'separator' },
         withShortcut(
+          'cowork.capture',
           {
             label: 'Ausschnitt an Cowork',
             accelerator: 'CmdOrCtrl+Shift+A',
@@ -329,6 +356,7 @@ function buildMenu(): void {
       label: 'Ansicht',
       submenu: [
         withShortcut(
+          'window.fullScreen',
           {
             label: 'Vollbild',
             accelerator: 'F11',
@@ -346,7 +374,8 @@ function buildMenu(): void {
     {
       label: 'Hilfe',
       submenu: [
-        withShortcut({
+        withShortcut(
+          'help.shortcuts',{
           label: 'Tastenkürzel und Kniffe',
           accelerator: 'F1',
           click: () => send('help.shortcuts')
@@ -428,6 +457,11 @@ function registerHandlers(): void {
   ipcMain.handle('recents:clear', () => {
     clearRecentModules()
     return recentModules()
+  })
+
+  ipcMain.handle('shortcuts:load', () => shortcutOverrides())
+  ipcMain.handle('shortcuts:save', (_event, overrides: Record<string, Chord>) => {
+    saveShortcutOverrides(overrides)
   })
 
   ipcMain.handle('state:load', (_event, modulePath: string) => {

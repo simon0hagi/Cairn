@@ -10,7 +10,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import App from './App'
-import { installShortcuts } from './shortcuts'
+import { installShortcuts, loadShortcutOverrides } from './shortcuts'
 import { StoreProvider } from './store'
 import './theme.css'
 import './app.css'
@@ -23,6 +23,7 @@ void window.cairn.accentColor().then(applyAccent)
 window.cairn.onAccentColorChange(applyAccent)
 
 installShortcuts()
+void loadShortcutOverrides()
 
 const container = document.getElementById('root')
 if (!container) throw new Error('Wurzelelement fehlt.')

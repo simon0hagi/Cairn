@@ -5,11 +5,32 @@
 //  Die Übersicht über Tastenkürzel und Kniffe. Die Kürzel kommen aus derselben
 //  Tabelle, die sie auch auslöst — was hier steht, gilt.
 //
+//  Hier wird auch umgelegt: ein Klick auf die Taste, dann den neuen Griff
+//  drücken. In Cairn tippt man selten, deshalb ist auch ein einzelner
+//  Buchstabe zulässig; solange der Zeiger in einem Feld steht, ruhen die
+//  Kürzel ohnehin.
+//
 
-import { useEffect, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 
-import { bindings, shortcutLabel, type ShortcutGroup } from '../shortcuts'
-import { Keyboard, X } from './icons'
+import { chordLabel, type Chord } from '@shared/shortcuts'
+
+import {
+  assignShortcut,
+  chordFor,
+  chordProblem,
+  defaultBindings,
+  hasReassignedShortcuts,
+  isReassigned,
+  resetShortcuts,
+  setShortcutCapture,
+  shortcutLabel,
+  shortcutRevision,
+  subscribeShortcuts,
+  type Binding,
+  type ShortcutGroup
+} from '../shortcuts'
+import { Keyboard, RefreshCw, X } from './icons'
 
 const groups: ShortcutGroup[] = ['Modul', 'Lesen', 'Merken', 'Ansicht']
 
@@ -29,6 +50,10 @@ const readerKeys: { keys: string; label: string }[] = [
 ]
 
 const tricks: { title: string; text: string }[] = [
+  {
+    title: 'Kürzel umlegen',
+    text: 'Ein Klick auf die Taste in dieser Liste nimmt den nächsten Griff auf. Einzelne Buchstaben sind erlaubt — in Cairn tippt man nur in Notizen und Feldern, und dort ruhen die Kürzel. Der Pfeil daneben stellt das ausgelieferte wieder her.'
+  },
   {
     title: 'Zoomen wie überall',
     text: 'Strg und Mausrad oder die Kneifgeste auf dem Touchpad vergrößern das PDF. Der Punkt unter dem Zeiger bleibt liegen; die Prozentanzeige unten rechts setzt zurück.'
@@ -67,7 +92,7 @@ const tricks: { title: string; text: string }[] = [
   },
   {
     title: 'Beim Schreiben ruhen die Kürzel',
-    text: 'Solange der Zeiger in einem Feld steht, greifen nur Modul öffnen, neu einlesen, schließen sowie F1 und F11. Alles andere gehört dem Text.'
+    text: 'Solange der Zeiger in einem Feld steht, greifen nur Modul öffnen, neu einlesen, schließen sowie F1 und F11 — und auch die nur mit Zusatztaste. Alles andere gehört dem Text.'
   },
   {
     title: 'Spalten anpassen',
@@ -79,21 +104,71 @@ const tricks: { title: string; text: string }[] = [
   },
   {
     title: 'Der Ordner bleibt die Wahrheit',
-    text: 'Cairn schreibt nur nach <Modul>/.cairn/state.json. Merkliste, Merkblatt und Merkstellen liegen dort — löschst du die Datei, bleibt der Ordner vollständig.'
+    text: 'Cairn schreibt nur nach <Modul>/.cairn/. Merkliste, Merkblatt, Merkstellen und Ausschnitte liegen dort — löschst du sie, bleibt der Ordner vollständig.'
   }
 ]
 
 export default function HelpSheet({ onClose }: { onClose: () => void }): ReactNode {
+  useSyncExternalStore(subscribeShortcuts, shortcutRevision)
+
+  /// Kennung der Handlung, deren Taste gerade aufgenommen wird.
+  const [recording, setRecording] = useState<string | undefined>(undefined)
+  const [problem, setProblem] = useState<string | undefined>(undefined)
+
+  const stopRecording = useCallback(() => {
+    setRecording(undefined)
+    setShortcutCapture(false)
+  }, [])
+
+  const startRecording = useCallback((id: string) => {
+    setProblem(undefined)
+    setRecording(id)
+    setShortcutCapture(true)
+  }, [])
+
+  // Beim Aufnehmen gehört jeder Anschlag der Übersicht.
+  useEffect(() => {
+    if (!recording) return
+    const handler = (event: KeyboardEvent): void => {
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.key === 'Escape') {
+        stopRecording()
+        return
+      }
+      if (['Control', 'Shift', 'Alt', 'Meta'].includes(event.key)) return
+
+      const chord: Chord = { key: event.key.toLowerCase() }
+      if (event.ctrlKey) chord.ctrl = true
+      if (event.shiftKey) chord.shift = true
+      if (event.altKey) chord.alt = true
+
+      const reason = chordProblem(recording, chord)
+      if (reason) {
+        setProblem(`${chordLabel(chord)}: ${reason}`)
+        return
+      }
+      assignShortcut(recording, chord)
+      stopRecording()
+    }
+    window.addEventListener('keydown', handler, true)
+    return () => window.removeEventListener('keydown', handler, true)
+  }, [recording, stopRecording])
+
   useEffect(() => {
     const handler = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || recording) return
       event.preventDefault()
       event.stopPropagation()
       onClose()
     }
     window.addEventListener('keydown', handler, true)
     return () => window.removeEventListener('keydown', handler, true)
-  }, [onClose])
+  }, [onClose, recording])
+
+  // Bleibt die Übersicht offen und wird geschlossen, darf keine Aufnahme
+  // hängen bleiben — sonst löste danach kein Kürzel mehr aus.
+  useEffect(() => () => setShortcutCapture(false), [])
 
   return (
     <div className="help-backdrop" onClick={onClose}>
@@ -106,6 +181,19 @@ export default function HelpSheet({ onClose }: { onClose: () => void }): ReactNo
         <header className="help-header">
           <Keyboard size={18} strokeWidth={1.8} aria-hidden />
           <h2>Tastenkürzel und Kniffe</h2>
+          {hasReassignedShortcuts() ? (
+            <button
+              className="button is-link help-reset"
+              title="Alle Kürzel auf die ausgelieferten zurücksetzen"
+              onClick={() => {
+                stopRecording()
+                setProblem(undefined)
+                resetShortcuts()
+              }}
+            >
+              Kürzel zurücksetzen
+            </button>
+          ) : null}
           <button className="icon-button" title="Schließen (Esc)" onClick={onClose}>
             <X size={15} strokeWidth={2} aria-hidden />
           </button>
@@ -117,18 +205,16 @@ export default function HelpSheet({ onClose }: { onClose: () => void }): ReactNo
               <section key={group} className="help-group">
                 <h3>{group}</h3>
                 <dl>
-                  {bindings
+                  {defaultBindings
                     .filter((binding) => binding.group === group)
                     .map((binding) => (
-                      <div key={`${group}-${binding.label}`} className="help-row">
-                        <dt className="mono">
-                          {shortcutLabel(binding)}
-                          {binding.alternate ? (
-                            <span className="text-tertiary"> · {shortcutLabel(binding.alternate)}</span>
-                          ) : null}
-                        </dt>
-                        <dd>{binding.label}</dd>
-                      </div>
+                      <ShortcutRow
+                        key={binding.id}
+                        binding={binding}
+                        isRecording={recording === binding.id}
+                        onRecord={() => startRecording(binding.id)}
+                        onReset={() => assignShortcut(binding.id, undefined)}
+                      />
                     ))}
                 </dl>
               </section>
@@ -139,13 +225,15 @@ export default function HelpSheet({ onClose }: { onClose: () => void }): ReactNo
               <dl>
                 {readerKeys.map((entry) => (
                   <div key={entry.keys} className="help-row">
-                    <dt className="mono">{entry.keys}</dt>
+                    <dt className="mono help-key is-fixed">{entry.keys}</dt>
                     <dd>{entry.label}</dd>
                   </div>
                 ))}
               </dl>
             </section>
           </div>
+
+          {problem ? <div className="help-problem">{problem}</div> : null}
 
           <section className="help-tricks">
             <h3>Kniffe</h3>
@@ -158,6 +246,49 @@ export default function HelpSheet({ onClose }: { onClose: () => void }): ReactNo
           </section>
         </div>
       </div>
+    </div>
+  )
+}
+
+/// Eine Zeile der Übersicht. Die Taste ist ein Knopf: ein Klick nimmt den
+/// nächsten Griff auf.
+function ShortcutRow({
+  binding,
+  isRecording,
+  onRecord,
+  onReset
+}: {
+  binding: Binding
+  isRecording: boolean
+  onRecord: () => void
+  onReset: () => void
+}): ReactNode {
+  const moved = isReassigned(binding)
+
+  return (
+    <div className="help-row">
+      <dt>
+        <button
+          className={`mono help-key${isRecording ? ' is-recording' : ''}`}
+          title={isRecording ? 'Neuen Griff drücken, Esc bricht ab' : 'Kürzel umlegen'}
+          onClick={onRecord}
+        >
+          {isRecording ? 'Taste drücken' : shortcutLabel(chordFor(binding))}
+          {!isRecording && !moved && binding.alternate ? (
+            <span className="text-tertiary"> · {shortcutLabel(binding.alternate)}</span>
+          ) : null}
+        </button>
+        {moved ? (
+          <button
+            className="icon-button help-key-reset"
+            title={`Zurück auf ${shortcutLabel(binding)}`}
+            onClick={onReset}
+          >
+            <RefreshCw size={11} strokeWidth={2} aria-hidden />
+          </button>
+        ) : null}
+      </dt>
+      <dd>{binding.label}</dd>
     </div>
   )
 }

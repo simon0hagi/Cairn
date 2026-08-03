@@ -8,6 +8,7 @@
 
 import type { ModuleManifest } from './manifest'
 import type { StudyModule } from './module'
+import type { Chord } from './shortcuts'
 import type { ModuleState } from './state'
 
 export interface ScanSuccess {
@@ -96,6 +97,9 @@ export interface MenuState {
   /// Beschriftung des Vormerken-Eintrags: gesetzt oder nicht.
   isFlagged: boolean
   recentModules: string[]
+  /// Kürzel je Handlung in der Schreibweise der Menüleiste. Umgelegte Kürzel
+  /// sollen auch im Menü stehen, sonst behauptete es etwas Falsches.
+  shortcutLabels: Record<string, string>
 }
 
 export interface CairnApi {
@@ -119,6 +123,11 @@ export interface CairnApi {
   /// und schiebt ihn zugleich in die Zwischenablage. `dataUrl` muss ein
   /// `data:image/png;base64,`-Wert sein.
   saveSnapshot(modulePath: string, name: string, dataUrl: string): Promise<SnapshotResult>
+
+  /// Die umgelegten Tastenkürzel, Handlung → Taste. Sie stehen in
+  /// `%APPDATA%/cairn/preferences.json`, nicht im Modulordner.
+  loadShortcuts(): Promise<Record<string, Chord>>
+  saveShortcuts(overrides: Record<string, Chord>): Promise<void>
 
   revealInExplorer(path: string): Promise<void>
   openInDefaultApp(path: string): Promise<string | undefined>

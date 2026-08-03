@@ -2,18 +2,24 @@
 //  preferences.ts
 //  Cairn
 //
-//  Cairn merkt sich nur, welche Ordner zuletzt offen waren. Alles andere steht
-//  im Modulordner selbst. Abgelegt wird in `%APPDATA%/Cairn/preferences.json`.
+//  Cairn merkt sich hier nur, was nicht zum Modul gehört: welche Ordner
+//  zuletzt offen waren und welche Tastenkürzel der Nutzer umgelegt hat. Alles
+//  andere steht im Modulordner selbst. Abgelegt wird in
+//  `%APPDATA%/Cairn/preferences.json`.
 //
 
 import { app } from 'electron'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
+import { parseChordMap, type Chord } from '@shared/shortcuts'
+
 export const recentLimit = 10
 
 interface Preferences {
   recentModules: string[]
+  /// Nur die abweichenden Kürzel; was hier fehlt, gilt wie ausgeliefert.
+  shortcuts: Record<string, Chord>
 }
 
 let cache: Preferences | undefined
@@ -25,11 +31,13 @@ function file(): string {
 function read(): Preferences {
   if (cache) return cache
   try {
-    const raw = JSON.parse(readFileSync(file(), 'utf8')) as Partial<Preferences>
-    const paths = Array.isArray(raw.recentModules) ? raw.recentModules.filter((p) => typeof p === 'string') : []
-    cache = { recentModules: paths }
+    const raw = JSON.parse(readFileSync(file(), 'utf8')) as Record<string, unknown>
+    const paths = Array.isArray(raw.recentModules)
+      ? (raw.recentModules as unknown[]).filter((p): p is string => typeof p === 'string')
+      : []
+    cache = { recentModules: paths, shortcuts: parseChordMap(raw.shortcuts) }
   } catch {
-    cache = { recentModules: [] }
+    cache = { recentModules: [], shortcuts: {} }
   }
   return cache
 }
@@ -63,14 +71,24 @@ export function recentModules(): string[] {
 export function rememberModule(path: string): void {
   const target = resolve(path)
   const list = [target, ...recentModules().filter((entry) => resolve(entry) !== target)]
-  write({ recentModules: list.slice(0, recentLimit) })
+  write({ ...read(), recentModules: list.slice(0, recentLimit) })
 }
 
 export function forgetModule(path: string): void {
   const target = resolve(path)
-  write({ recentModules: recentModules().filter((entry) => resolve(entry) !== target) })
+  write({ ...read(), recentModules: recentModules().filter((entry) => resolve(entry) !== target) })
 }
 
 export function clearRecentModules(): void {
-  write({ recentModules: [] })
+  write({ ...read(), recentModules: [] })
+}
+
+/// Die umgelegten Tastenkürzel. Die Zuordnung Handlung → Taste kennt nur das
+/// Fenster; hier wird sie bloß aufbewahrt.
+export function shortcutOverrides(): Record<string, Chord> {
+  return read().shortcuts
+}
+
+export function saveShortcutOverrides(overrides: Record<string, Chord>): void {
+  write({ ...read(), shortcuts: parseChordMap(overrides) })
 }
