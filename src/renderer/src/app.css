@@ -592,6 +592,25 @@
   color: var(--accent);
 }
 
+/* Erledigt: das Blatt tritt zurück, ohne zu verschwinden. */
+
+.card-done {
+  flex: none;
+  color: var(--tint-green);
+}
+
+.document-card.is-done .paper-well,
+.document-card.is-done .document-card-title {
+  opacity: 0.55;
+}
+
+.document-card.is-done:hover .paper-well,
+.document-card.is-done:hover .document-card-title,
+.document-card.is-done.is-selected .paper-well,
+.document-card.is-done.is-selected .document-card-title {
+  opacity: 1;
+}
+
 /* Rollenmenü zum Rechtsklick */
 
 .role-menu {
@@ -811,6 +830,12 @@
   font-size: var(--size-title2);
   font-weight: 600;
   line-height: 1.25;
+  /* Höchstens zwei Zeilen: die Knopfreihe daneben ist lang, und ein Titel,
+     der den Kopf immer weiter aufzieht, verschiebt alles darunter. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .detail-header-actions {
@@ -818,6 +843,8 @@
   align-items: center;
   gap: var(--tight);
   flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .detail-facets {

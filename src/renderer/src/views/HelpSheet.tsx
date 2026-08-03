@@ -63,6 +63,10 @@ const tricks: { title: string; text: string }[] = [
     text: 'Strg+Umschalt+E schaltet das Setzen ein, dann ziehst du auf der Seite ein Rechteck. Ein Klick ohne Ziehen merkt die ganze Seite.'
   },
   {
+    title: 'Erledigt statt vorgemerkt',
+    text: 'Strg+Umschalt+D hakt ein Blatt ab. Es verlässt die Merkliste, ohne dass die Vormerkung verloren geht — hebst du das Erledigt auf, steht es wieder da. In der Seitenleiste sammelt „Erledigt" alles Geschaffte samt Anteil am Modul.'
+  },
+  {
     title: 'Hin und zurück',
     text: 'Strg+L, Strg+M und Strg+E springen beim zweiten Druck wieder dorthin, wo du warst — samt Rollstand auf der Seite.'
   },

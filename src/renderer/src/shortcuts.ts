@@ -155,6 +155,16 @@ export const defaultBindings: Binding[] = [
     label: 'Blatt vormerken'
   },
   {
+    id: 'document.done',
+    key: 'd',
+    ctrl: true,
+    shift: true,
+    command: 'document.done',
+    enabled: (s) => s.hasFacet,
+    group: 'Merken',
+    label: 'Blatt erledigt'
+  },
+  {
     id: 'reference.jump',
     key: 'm',
     ctrl: true,

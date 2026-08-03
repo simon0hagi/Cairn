@@ -72,6 +72,7 @@ let menuState: MenuState = {
   canCapture: false,
   hasMark: false,
   isFlagged: false,
+  isDone: false,
   recentModules: [],
   shortcutLabels: {}
 }
@@ -298,6 +299,15 @@ function buildMenu(): void {
             accelerator: 'CmdOrCtrl+D',
             enabled: menuState.hasFacet,
             click: () => send('document.flag')
+          }
+        ),
+        withShortcut(
+          'document.done',
+          {
+            label: menuState.isDone ? 'Erledigt aufheben' : 'Blatt erledigt',
+            accelerator: 'CmdOrCtrl+Shift+D',
+            enabled: menuState.hasFacet,
+            click: () => send('document.done')
           }
         ),
         { type: 'separator' },

@@ -20,13 +20,13 @@ import {
 import { formatBytes, formatDocuments, formatFiles, formatMoment } from '@shared/format'
 import { allDocuments, type StudyModule } from '@shared/module'
 import { roleDisplayName, roleIsMaterial, roleSortOrder, type Role } from '@shared/role'
-import { isPending, openTaskCount } from '@shared/state'
+import { isDone, isPending, openTaskCount } from '@shared/state'
 
 import { useModuleState } from '../moduleState'
 import { CountBadge, MetaRow, TintedIcon } from './Theme'
-import { Flag, LayoutGrid, Package, roleIcon, type IconComponent } from './icons'
+import { CircleCheck, Flag, LayoutGrid, Package, roleIcon, type IconComponent } from './icons'
 
-export type RoleSelection = 'all' | 'flagged' | Role
+export type RoleSelection = 'all' | 'flagged' | 'done' | Role
 
 export default function RoleSidebar({
   module,
@@ -46,6 +46,7 @@ export default function RoleSidebar({
 
   const pending = allDocuments(module).filter((document) => isPending(moduleState.entry(document.id)))
   const openTasks = pending.reduce((sum, document) => sum + openTaskCount(moduleState.entry(document.id)), 0)
+  const done = allDocuments(module).filter((document) => isDone(moduleState.entry(document.id)))
 
   return (
     <nav className="sidebar column-background">
@@ -71,6 +72,21 @@ export default function RoleSidebar({
             isSelected={selection === 'flagged'}
             title2={`${formatDocuments(pending.length)} auf der Merkliste`}
             onSelect={() => onSelect('flagged')}
+          />
+        ) : null}
+
+        {done.length > 0 || selection === 'done' ? (
+          <SidebarRow
+            icon={CircleCheck}
+            title="Erledigt"
+            subtitle={
+              totalDocuments > 0 ? `${Math.round((done.length / totalDocuments) * 100)} % des Moduls` : undefined
+            }
+            tint="tint-solution"
+            count={done.length}
+            isSelected={selection === 'done'}
+            title2={`${formatDocuments(done.length)} als erledigt gemerkt`}
+            onSelect={() => onSelect('done')}
           />
         ) : null}
 

@@ -34,7 +34,7 @@ import {
 import { formatBytes, formatMoment } from '@shared/format'
 import type { MenuCommand } from '@shared/ipc'
 import { roleDisplayName } from '@shared/role'
-import { hasTodo, openTaskCount } from '@shared/state'
+import { hasTodo, isDone, openTaskCount } from '@shared/state'
 
 import { updateMenuState, useMenuCommand } from '../menu'
 import { useModuleState } from '../moduleState'
@@ -52,6 +52,7 @@ import {
   BadgeCheck,
   BookOpen,
   Camera,
+  CircleCheck,
   Crosshair,
   ExternalLink,
   File,
@@ -153,9 +154,10 @@ export default function DocumentDetailView({
       canSetMark,
       canCapture: canSetMark,
       hasMark: visibleMark !== undefined,
-      isFlagged: entry.flagged === true
+      isFlagged: entry.flagged === true,
+      isDone: isDone(entry)
     })
-  }, [current, solution, canSetMark, visibleMark, entry.flagged])
+  }, [current, solution, canSetMark, visibleMark, entry.flagged, entry.doneAt])
 
   const onCommand = useCallback(
     (command: MenuCommand) => {
@@ -169,6 +171,9 @@ export default function DocumentDetailView({
         case 'document.flag':
           moduleState.toggleFlagged(document.id)
           setTodoOpen(true)
+          break
+        case 'document.done':
+          moduleState.toggleDone(document.id)
           break
         case 'reference.assign':
           onAssignReference(document.id)
@@ -209,6 +214,7 @@ export default function DocumentDetailView({
             <h1 className="detail-title selectable">{document.title}</h1>
             <MetaRow
               items={[
+                isDone(entry) ? `Erledigt ${formatMoment(entry.doneAt ?? 0)}` : undefined,
                 roleDisplayName(document.role),
                 current ? facetFileName(current) : undefined,
                 current ? formatBytes(current.byteSize) : undefined,
@@ -220,6 +226,18 @@ export default function DocumentDetailView({
 
           <div className="detail-header-actions">
             {isStale(document) ? <StaleBadge /> : null}
+
+            <button
+              className={`icon-button${isDone(entry) ? ' is-done' : ''}`}
+              title={
+                isDone(entry)
+                  ? `Erledigt ${formatMoment(entry.doneAt ?? 0)} — Strg+Umschalt+D hebt es auf`
+                  : 'Blatt erledigt (Strg+Umschalt+D)'
+              }
+              onClick={() => moduleState.toggleDone(document.id)}
+            >
+              <CircleCheck size={15} strokeWidth={2} aria-hidden />
+            </button>
 
             <button
               className={`icon-button${entry.flagged || openTasks > 0 ? ' is-on' : ''}`}

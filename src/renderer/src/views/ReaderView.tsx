@@ -41,6 +41,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  CircleCheck,
   Copy,
   Crosshair,
   File,
@@ -94,6 +95,8 @@ export default function ReaderView({
   onSpotChange,
   isFlagged,
   onToggleFlag,
+  isDone,
+  onToggleDone,
   isReference,
   onAssignReference,
   hasSolution,
@@ -114,6 +117,8 @@ export default function ReaderView({
   /// Kürzel im Lesemodus, ohne dass man es sähe.
   isFlagged: boolean
   onToggleFlag: () => void
+  isDone: boolean
+  onToggleDone: () => void
   isReference: boolean
   onAssignReference: () => void
   hasSolution: boolean
@@ -527,6 +532,14 @@ export default function ReaderView({
                 onClick={() => (isSearchVisible ? closeSearch() : openSearch())}
               />
               <span className="reader-separator" />
+              <ReaderControl
+                icon={CircleCheck}
+                label={
+                  isDone ? 'Erledigt aufheben (Strg+Umschalt+D)' : 'Blatt erledigt (Strg+Umschalt+D)'
+                }
+                isOn={isDone}
+                onClick={onToggleDone}
+              />
               <ReaderControl
                 icon={Flag}
                 label={isFlagged ? 'Vormerkung aufheben (Strg+D)' : 'Blatt vormerken (Strg+D)'}

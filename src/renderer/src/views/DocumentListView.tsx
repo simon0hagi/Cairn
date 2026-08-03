@@ -38,10 +38,10 @@ import {
   type StudyDocument
 } from '@shared/document'
 import { facetFileName, type Facet } from '@shared/facet'
-import { formatBytes, formatDocuments, formatFiles, formatPages } from '@shared/format'
+import { formatBytes, formatDocuments, formatFiles, formatMoment, formatPages } from '@shared/format'
 import { allDocuments, sectionForRole, type StudyModule } from '@shared/module'
 import { roleDisplayName, roleSortOrder, roles, type Role } from '@shared/role'
-import { isPending, openTaskCount } from '@shared/state'
+import { isDone, isPending, openTaskCount } from '@shared/state'
 
 import { useModuleState } from '../moduleState'
 import DocumentThumbnail from '../preview/DocumentThumbnail'
@@ -50,7 +50,19 @@ import { useStore } from '../store'
 import { EmptyState } from './EmptyState'
 import { FacetChip, GroupHeader, MetaRow, OverflowChip, StaleBadge, TintedIcon } from './Theme'
 import type { RoleSelection } from './RoleSidebar'
-import { Check, Flag, Folder, Inbox, LayoutGrid, List, RefreshCw, Search, Star, roleIcon } from './icons'
+import {
+  Check,
+  CircleCheck,
+  Flag,
+  Folder,
+  Inbox,
+  LayoutGrid,
+  List,
+  RefreshCw,
+  Search,
+  Star,
+  roleIcon
+} from './icons'
 
 type ColumnLayout = 'list' | 'grid'
 
@@ -123,7 +135,7 @@ export default function DocumentListView({
   }, [])
 
   const visibleSections = useMemo<RoleSection[]>(() => {
-    if (roleSelection === 'all' || roleSelection === 'flagged') {
+    if (roleSelection === 'all' || roleSelection === 'flagged' || roleSelection === 'done') {
       return [...module.sections].sort((lhs, rhs) => roleSortOrder(lhs.role) - roleSortOrder(rhs.role))
     }
     const section = sectionForRole(module, roleSelection)
@@ -132,15 +144,19 @@ export default function DocumentListView({
 
   const groups = useMemo<DisplayGroup[]>(() => {
     const needle = query.trim().toLocaleLowerCase('de')
-    const showsRole = roleSelection === 'all' || roleSelection === 'flagged'
-    const onlyPending = roleSelection === 'flagged'
+    const showsRole =
+      roleSelection === 'all' || roleSelection === 'flagged' || roleSelection === 'done'
     const result: DisplayGroup[] = []
+
+    const passes = (id: string): boolean => {
+      if (roleSelection === 'flagged') return isPending(moduleState.entry(id))
+      if (roleSelection === 'done') return isDone(moduleState.entry(id))
+      return true
+    }
 
     for (const section of visibleSections) {
       for (const group of section.groups) {
-        const candidates = onlyPending
-          ? group.documents.filter((document) => isPending(moduleState.entry(document.id)))
-          : group.documents
+        const candidates = group.documents.filter((document) => passes(document.id))
         const documents =
           needle.length === 0
             ? candidates
@@ -289,7 +305,9 @@ export default function DocumentListView({
       ? 'Alle Dokumente'
       : roleSelection === 'flagged'
         ? 'Vorgemerkt'
-        : roleDisplayName(roleSelection)
+        : roleSelection === 'done'
+          ? 'Erledigt'
+          : roleDisplayName(roleSelection)
 
   return (
     <div className="document-column column-background">
@@ -340,6 +358,12 @@ export default function DocumentListView({
                 icon={Flag}
                 title="Nichts vorgemerkt"
                 message="Merke dir ein Blatt mit Strg+D. Offene Aufgaben trägst du im Kopf der Detailspalte ein."
+              />
+            ) : roleSelection === 'done' ? (
+              <EmptyState
+                icon={CircleCheck}
+                title="Nichts erledigt"
+                message="Ein Blatt, das du geschafft hast, hakst du mit Strg+Umschalt+D ab."
               />
             ) : allDocuments(module).length === 0 ? (
               <EmptyState
@@ -563,6 +587,7 @@ function DocumentCard({
   const moduleState = useModuleState()
   const entry = moduleState.entry(document.id)
   const open = openTaskCount(entry)
+  const done = isDone(entry)
   const isReference = moduleState.state.referenceDocument === document.id
 
   /// Höchstzahl an Anhängern, bevor der Rest zu einem Zähler zusammenfällt.
@@ -574,9 +599,17 @@ function DocumentCard({
   const visible = allChips.length > chipLimit ? allChips.slice(0, chipLimit - 1) : allChips
   const hidden = allChips.length - visible.length
 
-  const tooltip = `${document.title}\n${sortedFacets(document)
-    .map((facet) => facet.label ?? facetFileName(facet))
-    .join(', ')}\n\nRechtsklick: Blatt einordnen`
+  const tooltip = [
+    document.title,
+    sortedFacets(document)
+      .map((facet) => facet.label ?? facetFileName(facet))
+      .join(', '),
+    done ? `Erledigt ${formatMoment(entry.doneAt ?? 0)}` : undefined,
+    '',
+    'Rechtsklick: Blatt einordnen'
+  ]
+    .filter((line) => line !== undefined)
+    .join('\n')
 
   const meta = [
     pageCount !== undefined ? formatPages(pageCount) : undefined,
@@ -586,7 +619,9 @@ function DocumentCard({
 
   return (
     <div
-      className={`document-card row-surface${isSelected ? ' is-selected' : ''} is-${layout}`}
+      className={`document-card row-surface${isSelected ? ' is-selected' : ''}${
+        done ? ' is-done' : ''
+      } is-${layout}`}
       style={tileWidth ? { width: tileWidth } : undefined}
       data-document-id={document.id}
       title={tooltip}
@@ -601,10 +636,18 @@ function DocumentCard({
         {layout === 'list' ? (
           <div className="document-card-headline">
             <span className="document-card-title truncate">{document.title}</span>
+            {done ? (
+              <CircleCheck
+                size={12}
+                strokeWidth={2.2}
+                className="card-done"
+                aria-label={`Erledigt ${formatMoment(entry.doneAt ?? 0)}`}
+              />
+            ) : null}
             {isReference ? (
               <Star size={12} strokeWidth={2} className="card-mark tint-accent" aria-label="Merkblatt" />
             ) : null}
-            {entry.flagged || open > 0 ? (
+            {!done && (entry.flagged || open > 0) ? (
               <span className="card-flag" title={open > 0 ? `${open} offen` : 'Vorgemerkt'}>
                 <Flag size={11} strokeWidth={2} aria-hidden />
                 {open > 0 ? <span className="mono">{open}</span> : null}
@@ -623,7 +666,15 @@ function DocumentCard({
             <FacetChip key={facet.path} facet={facet} />
           ))}
           {hidden > 0 ? <OverflowChip count={hidden} /> : null}
-          {layout === 'grid' && (entry.flagged || open > 0) ? (
+          {layout === 'grid' && done ? (
+            <CircleCheck
+              size={11}
+              strokeWidth={2.2}
+              className="card-done"
+              aria-label={`Erledigt ${formatMoment(entry.doneAt ?? 0)}`}
+            />
+          ) : null}
+          {layout === 'grid' && !done && (entry.flagged || open > 0) ? (
             <span className="card-flag" title={open > 0 ? `${open} offen` : 'Vorgemerkt'}>
               <Flag size={11} strokeWidth={2} aria-hidden />
               {open > 0 ? <span className="mono">{open}</span> : null}

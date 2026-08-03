@@ -47,6 +47,7 @@ let state: MenuState = {
   canCapture: false,
   hasMark: false,
   isFlagged: false,
+  isDone: false,
   recentModules: [],
   shortcutLabels: {}
 }
@@ -85,6 +86,7 @@ export function updateMenuState(patch: Partial<MenuState>): void {
     next.canCapture === state.canCapture &&
     next.hasMark === state.hasMark &&
     next.isFlagged === state.isFlagged &&
+    next.isDone === state.isDone &&
     next.recentModules.length === state.recentModules.length &&
     next.recentModules.every((path, index) => state.recentModules[index] === path) &&
     sameLabels(next.shortcutLabels, state.shortcutLabels)

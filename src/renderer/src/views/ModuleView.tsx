@@ -42,7 +42,7 @@ import {
 } from '@shared/module'
 import { moduleRelative } from '@shared/paths'
 import { roleDisplayName } from '@shared/role'
-import { isPending } from '@shared/state'
+import { isDone, isPending } from '@shared/state'
 
 import { updateMenuState, useMenuCommand } from '../menu'
 import { useModuleState } from '../moduleState'
@@ -150,7 +150,9 @@ export default function ModuleView({ module: scanned }: { module: StudyModule })
         ? documents
         : roleSelection === 'flagged'
           ? documents.filter((document) => isPending(moduleState.entry(document.id)))
-          : (sectionForRole(module, roleSelection)?.groups.flatMap((group) => group.documents) ?? [])
+          : roleSelection === 'done'
+            ? documents.filter((document) => isDone(moduleState.entry(document.id)))
+            : (sectionForRole(module, roleSelection)?.groups.flatMap((group) => group.documents) ?? [])
     if (!visible.some((document) => document.id === documentId)) setDocumentId(undefined)
   }, [roleSelection, module, documents, documentId, moduleState])
 
@@ -382,6 +384,8 @@ export default function ModuleView({ module: scanned }: { module: StudyModule })
           onSpotChange={(spot) => writeSpot(currentFacet.path, spot)}
           isFlagged={entry?.flagged === true}
           onToggleFlag={() => moduleState.toggleFlagged(selectedDocument.id)}
+          isDone={entry !== undefined && isDone(entry)}
+          onToggleDone={() => moduleState.toggleDone(selectedDocument.id)}
           isReference={selectedDocument.id === reference}
           onAssignReference={() => assignReference(selectedDocument.id)}
           hasSolution={hasSolution(selectedDocument)}

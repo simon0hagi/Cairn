@@ -91,6 +91,9 @@ function parseDocument(value: unknown): DocumentState | undefined {
   const entry: DocumentState = {}
 
   if (source.flagged === true) entry.flagged = true
+  if (typeof source.doneAt === 'number' && Number.isFinite(source.doneAt) && source.doneAt > 0) {
+    entry.doneAt = source.doneAt
+  }
   if (typeof source.note === 'string' && source.note.trim().length > 0) entry.note = source.note
 
   if (Array.isArray(source.tasks)) {

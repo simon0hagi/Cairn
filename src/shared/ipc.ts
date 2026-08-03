@@ -68,6 +68,7 @@ export type MenuCommand =
   | 'cowork.capture'
   | 'help.shortcuts'
   | 'document.flag'
+  | 'document.done'
   | 'reference.jump'
   | 'reference.assign'
   | 'mark.jump'
@@ -96,6 +97,8 @@ export interface MenuState {
   hasMark: boolean
   /// Beschriftung des Vormerken-Eintrags: gesetzt oder nicht.
   isFlagged: boolean
+  /// Beschriftung des Erledigt-Eintrags.
+  isDone: boolean
   recentModules: string[]
   /// Kürzel je Handlung in der Schreibweise der Menüleiste. Umgelegte Kürzel
   /// sollen auch im Menü stehen, sonst behauptete es etwas Falsches.

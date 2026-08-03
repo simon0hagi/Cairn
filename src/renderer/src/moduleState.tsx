@@ -42,6 +42,8 @@ export interface ModuleStateStore {
   entry(documentId: string): DocumentState
   setFlagged(documentId: string, flagged: boolean): void
   toggleFlagged(documentId: string): void
+  /// Blatt als erledigt merken oder das wieder aufheben.
+  toggleDone(documentId: string): void
   setNote(documentId: string, note: string): void
   addTask(documentId: string, text: string): void
   setTaskDone(documentId: string, taskId: string, done: boolean): void
@@ -145,6 +147,14 @@ export function ModuleStateProvider({
 
       toggleFlagged: (documentId) =>
         change(documentId, (entry) => ({ ...entry, flagged: entry.flagged !== true })),
+
+      toggleDone: (documentId) =>
+        change(documentId, (entry) => {
+          const next = { ...entry }
+          if (next.doneAt === undefined) next.doneAt = Date.now()
+          else delete next.doneAt
+          return next
+        }),
 
       setNote: (documentId, note) => change(documentId, (entry) => ({ ...entry, note })),
 

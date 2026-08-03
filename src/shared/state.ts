@@ -39,6 +39,9 @@ export interface Mark {
 export interface DocumentState {
   /// Vorgemerkt: das Blatt soll noch bearbeitet werden.
   flagged?: boolean
+  /// Erledigt am — Millisekunden seit 1970. Ein Datum statt eines Hakens:
+  /// wann man ein Blatt geschafft hat, ist der Teil, den man später sucht.
+  doneAt?: number
   /// Kurze Notiz zum Vorhaben.
   note?: string
   tasks?: TodoTask[]
@@ -67,18 +70,27 @@ export function openTaskCount(entry: DocumentState): number {
   return entry.tasks?.filter((task) => !task.done).length ?? 0
 }
 
+/// Wahr, wenn das Blatt als erledigt gilt.
+export function isDone(entry: DocumentState): boolean {
+  return entry.doneAt !== undefined
+}
+
 /// Wahr, wenn zu diesem Dokument überhaupt etwas gemerkt ist.
 export function hasNotes(entry: DocumentState): boolean {
   return (
     entry.flagged === true ||
+    isDone(entry) ||
     (entry.note?.trim().length ?? 0) > 0 ||
     (entry.tasks?.length ?? 0) > 0 ||
     entry.mark !== undefined
   )
 }
 
-/// Wahr, wenn das Dokument in der Merkliste erscheinen soll.
+/// Wahr, wenn das Dokument in der Merkliste erscheinen soll. Erledigtes fällt
+/// heraus, ohne dass die Vormerkung verloren geht: hebt man das Erledigt
+/// wieder auf, steht das Blatt wieder auf der Liste.
 export function isPending(entry: DocumentState): boolean {
+  if (isDone(entry)) return false
   return entry.flagged === true || openTaskCount(entry) > 0
 }
 
@@ -99,6 +111,7 @@ export function pruned(state: ModuleState): ModuleState {
     const note = entry.note?.trim() ?? ''
     const next: DocumentState = {}
     if (entry.flagged) next.flagged = true
+    if (entry.doneAt !== undefined) next.doneAt = entry.doneAt
     if (note.length > 0) next.note = note
     if (tasks.length > 0) next.tasks = tasks
     if (entry.mark) next.mark = entry.mark

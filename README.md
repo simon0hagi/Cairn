@@ -31,6 +31,10 @@ funktionsfähig — inklusive der LaTeX-Toolchain, die im selben Ordner arbeitet
 - **Merkliste.** Ein Blatt lässt sich vormerken (Strg+D), mit einer kurzen Notiz
   versehen und um einzelne Aufgaben ergänzen, die man abhakt. Die Seitenleiste führt
   alles Vorgemerkte in einem eigenen Eintrag zusammen.
+- **Erledigt.** Ein geschafftes Blatt hakt Strg+Umschalt+D ab. Cairn merkt sich das
+  Datum, die Karte tritt zurück, und die Seitenleiste zeigt, wie viel Prozent des
+  Moduls erledigt sind. Erledigtes verlässt die Merkliste, ohne die Vormerkung zu
+  verlieren.
 - **Merkblatt.** Ein Blatt je Modul gilt als Merkblatt — meist die Formelsammlung.
   Strg+M springt dorthin und beim zweiten Druck zurück zum vorherigen Dokument.
 - **Merkstelle.** Auf einer PDF-Seite lässt sich ein Bereich ziehen
@@ -113,6 +117,7 @@ Die Richtung ist strikt `renderer → shared` und `main → scanner → shared`.
 | F11 | Fenster-Vollbild |
 | Strg+L | zur Lösung und zurück |
 | Strg+D | Blatt vormerken |
+| Strg+Umschalt+D | Blatt erledigt |
 | Strg+M | zum Merkblatt und zurück |
 | Strg+Umschalt+M | als Merkblatt festlegen |
 | Strg+E | zur Merkstelle und zurück |
@@ -129,8 +134,8 @@ Auslieferungszustand wieder her.
 ## Stand
 
 Lesend vollständig: Modul öffnen, Scan, Rollen, Paarung, Vorschau, Lesemodus,
-Markdown. Schreibend: Vormerkungen, Aufgabenlisten, Merkblatt, Merkstellen und
-Rollenkorrekturen in `<Modul>/.cairn/state.json`. Offen sind Build-Integration und
+Markdown. Schreibend: Vormerkungen, Erledigt, Aufgabenlisten, Merkblatt, Merkstellen
+und Rollenkorrekturen in `<Modul>/.cairn/state.json`. Offen sind Build-Integration und
 modulübergreifende Suche.
 
 ## Nicht-Ziele

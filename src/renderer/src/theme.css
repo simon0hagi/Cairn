@@ -470,6 +470,12 @@ input {
   color: var(--accent);
 }
 
+/* Erledigt hat einen eigenen Ton, sonst wäre es von „an" nicht zu trennen. */
+.icon-button.is-done {
+  background: color-mix(in srgb, var(--tint-green) 20%, transparent);
+  color: var(--tint-green);
+}
+
 .icon-button:disabled {
   opacity: 0.35;
 }

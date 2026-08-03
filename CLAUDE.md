@@ -83,6 +83,10 @@ sie wäre `cairn://` ein offener Lesezugriff auf die ganze Platte.
   Dokument, nicht drei Zeilen.
 - **Gruppe** (`DocumentGroup`) — ein Unterordner unterhalb der Rollenebene, etwa ein
   Lerntag oder eine Vorlesungsreihe.
+- **Erledigt** — ein Blatt, das man geschafft hat. Gemerkt wird das Datum (`doneAt`),
+  nicht bloß ein Haken: wann man etwas geschafft hat, ist der Teil, den man später
+  sucht. Erledigtes fällt aus der Merkliste, ohne dass die Vormerkung verloren geht —
+  hebt man das Erledigt wieder auf, steht das Blatt wieder da.
 - **Vormerkung** — ein Blatt, das noch zu tun ist, samt kurzer Notiz und einer Liste
   einzelner Aufgaben zum Abhaken. Cairn liest keine Aufgabennummern aus dem PDF; was
   eine Aufgabe ist, weiß nur der Nutzer, deshalb ist die Liste frei beschriftbar.
@@ -154,7 +158,7 @@ der Liste, die gerade zu sehen ist; im Lesemodus wechselt damit auch die Datei.
 Lösung: **Strg+L** zur Lösung des Blattes und beim zweiten Druck zurück auf die
 Facette, von der man kam — samt der Stelle, an der man dort stand.
 
-Merken: **Strg+D** Blatt vormerken · **Strg+M** zum Merkblatt und beim zweiten Druck
+Merken: **Strg+D** Blatt vormerken · **Strg+Umschalt+D** Blatt erledigt · **Strg+M** zum Merkblatt und beim zweiten Druck
 zurück · Strg+Umschalt+M aktuelles Blatt als Merkblatt festlegen · **Strg+E** zur
 Merkstelle auf demselben Blatt und beim zweiten Druck zurück · Strg+Umschalt+E
 Merkstelle setzen (danach den Bereich ziehen; ein Klick merkt die ganze Seite) ·
@@ -241,7 +245,7 @@ nicht am Arbeitsverzeichnis: ein Aufruf aus einem Unterordner findet sie sonst n
 |---|---|---|
 | M1 | Modul öffnen, Scan, Rollen, Paarung, Vorschau — rein lesend | steht |
 | M1.5 | Designsystem mit Rollenfarben, Vollbild-Lesemodus, Markdown-Renderer, App-Icon | steht |
-| M2 | `.cairn/state.json`: Vormerkungen, Aufgabenlisten, Merkblatt, Merkstellen, Rollenkorrekturen | steht |
+| M2 | `.cairn/state.json`: Vormerkungen, Erledigt, Aufgabenlisten, Merkblatt, Merkstellen, Rollenkorrekturen | steht |
 | M2.5 | Lernpfad, Cowork-Übergabe je Aufgabe | teilweise |
 | M3 | Build-Integration (`build.sh`), Staleness-Erkennung | offen |
 | M4 | `Lernfortschritt.md` als Ansicht, Klausur-Countdown | offen |
